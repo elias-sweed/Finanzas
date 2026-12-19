@@ -18,71 +18,68 @@ body {
 }
 
 /* iOS-like page transition */
-.page-enter {
-  animation: pageEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.page-enter-right {
-  animation: pageEnterRight 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.page-enter-left {
-  animation: pageEnterLeft 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes pageEnter {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.985);
-    filter: blur(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
-  }
-}
-@keyframes pageEnterRight {
-  from {
-    opacity: 0;
-    transform: translateX(28px) scale(0.985);
-    filter: blur(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-    filter: blur(0);
-  }
-}
-@keyframes pageEnterLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-28px) scale(0.985);
-    filter: blur(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-    filter: blur(0);
-  }
-}
-
-@keyframes dockBounce {
-  0%   { transform: translateY(0) scale(1); }
-  30%  { transform: translateY(-6px) scale(1.06); }
-  55%  { transform: translateY(0) scale(0.96); }
-  75%  { transform: translateY(-2px) scale(1.02); }
-  100% { transform: translateY(0) scale(1); }
-}
-
-.animate-dock-bounce {
-  animation: dockBounce 420ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-* {
-  -webkit-tap-highlight-color: transparent;
-}
-
-
 /* uvcanvas background fill */
 canvas {
   display: block;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@keyframes pulseRing {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-[shimmer_1.2s_linear_infinite],
+  .animate-[pulseRing_2.2s_ease-out_infinite],
+  .animate-[pulseRing_2.2s_ease-out_infinite_0.8s] {
+    animation: none !important;
+  }
+}
+
+/* Splash screen: logo "construyéndose" (brillo dorado + borde trazado + ensamblado)
+   La animación SOLO arranca cuando la imagen cargó (.splash-play), así dura 3s completos y visibles. */
+.splash-construct { animation: splashFadeIn 300ms ease-out both; }
+.splash-glow {
+  background: conic-gradient(from 0deg, rgba(212,175,55,0.0), rgba(255,215,120,0.55), rgba(212,175,55,0.05), rgba(255,230,160,0.65), rgba(212,175,55,0.0) 72%);
+  filter: blur(22px);
+  animation: splashSpin 2.4s linear infinite;
+  opacity: 0.9;
+}
+.splash-ring {
+  padding: 2px;
+  background: conic-gradient(from -90deg, #f6e27a 0deg, #d4af37 70deg, rgba(212,175,55,0.08) 72deg, rgba(212,175,55,0.08) 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  filter: drop-shadow(0 0 10px rgba(212,175,55,0.45));
+  opacity: 0;
+}
+.splash-play .splash-ring { animation: splashTrace 4.8s linear both; }
+.splash-ring-delay { opacity: 0; transform: scale(0.985); }
+.splash-play .splash-ring-delay { animation: splashTrace 4.8s linear 0.15s both; opacity: 0.55; }
+.splash-logo { opacity: 0; transform: scale(0.96); }
+.splash-play .splash-logo { animation: splashBuild 4.8s cubic-bezier(0.33, 1, 0.68, 1) both; }
+@keyframes splashFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes splashSpin { to { transform: rotate(360deg); } }
+@keyframes splashTrace {
+  0%   { clip-path: polygon(50% 50%, 50% 0%, 50% 0%, 50% 0%, 50% 0%, 50% 0%); opacity: 0.2; }
+  25%  { clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 0%, 100% 0%, 100% 0%); opacity: 1; }
+  50%  { clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 100%, 100% 100%, 100% 100%); }
+  75%  { clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 100%); }
+  100% { clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%); opacity: 1; }
+}
+@keyframes splashBuild {
+  0%   { opacity: 0; transform: scale(0.92); filter: blur(4px) brightness(0.55); clip-path: inset(42% 42% 42% 42% round 1.5rem); }
+  12%  { opacity: 1; }
+  30%  { clip-path: inset(30% 30% 30% 30% round 1.5rem); filter: blur(2.5px) brightness(0.8); transform: scale(0.95); }
+  55%  { clip-path: inset(12% 12% 12% 12% round 1.5rem); filter: blur(1px) brightness(1.02); transform: scale(0.98); }
+  80%  { clip-path: inset(0% 0% 0% 0% round 1.5rem); filter: blur(0) brightness(1.1); transform: scale(1.01); }
+  100% { opacity: 1; clip-path: inset(0% 0% 0% 0% round 1.5rem); filter: blur(0) brightness(1); transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Solo se desactiva el giro infinito del brillo; el armado del logo se mantiene igual. */
+  .splash-glow { animation: none !important; opacity: 0.5; }
 }

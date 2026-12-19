@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import './index.css';
 import Dock from './components/Dock';
 import { Home, Target, History, Settings, BarChart3 } from 'lucide-react';
@@ -8,6 +9,7 @@ import Tranquiluxe from './components/Tranquiluxe';
 import SwipeToast from './components/SwipeToast';
 import MagicBento from './components/MagicBento';
 import { parsePlinYapeText } from './usePlinYapePrefill';
+import { SpinnerArc, TextShimmer, PulseRings, PercentBar } from './components/MicroEffects';
 import { AppState, CategoriaGasto, ESTADO_INICIAL, MetaId, Movimiento } from './types';
 import { exportState, loadState, resetState, saveState } from './storage';
 import { clamp, formatDate, formatSoles, todayISO, uid } from './utils';
@@ -71,12 +73,58 @@ export default function App() {
     setTab(next);
   };
   const [toast, setToast] = useState<ToastData>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const targets = Array.from(root.querySelectorAll('main > section, main > div, main > article'));
+    if (reduce) {
+      gsap.set(targets, { clearProps: 'all', opacity: 1, y: 0 });
+      return;
+    }
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        targets,
+        { autoAlpha: 0, y: 16 },
+        { autoAlpha: 1, y: 0, duration: 0.35, stagger: 0.05, ease: 'power2.out', clearProps: 'transform,opacity' }
+      );
+    }, root);
+    return () => ctx.revert();
+  }, [tab]);
 
   // Biometría (gate local, sin login)
   const [unlocked, setUnlocked] = useState(() => { try { return localStorage.getItem('gastos_bio_test_skip') === '1'; } catch { return false; } });
   const [bioBusy, setBioBusy] = useState(false);
   const [bioError, setBioError] = useState<string | null>(null);
   const [bioReady, setBioReady] = useState<boolean>(() => !!localStorage.getItem('gastos_bio_cred_v1'));
+  const [showSplash, setShowSplash] = useState(() => { try { return localStorage.getItem('gastos_bio_test_skip') !== '1'; } catch { return true; } });
+  const [splashLoaded, setSplashLoaded] = useState(false);
+  const splashTimerRef = useRef<number | null>(null);
+  const splashStartedRef = useRef(false);
+
+  const startSplashTimer = () => {
+    setSplashLoaded(true);
+    if (splashStartedRef.current) return;
+    splashStartedRef.current = true;
+    // Duración uniforme en todos los dispositivos: 5s.
+    splashTimerRef.current = window.setTimeout(() => setShowSplash(false), 5000);
+  };
+
+  useEffect(() => {
+    if (!showSplash) return;
+    // Si la imagen ya está en caché, arrancar timer de inmediato.
+    const img = document.querySelector('img.splash-logo') as HTMLImageElement | null;
+    if (img?.complete) startSplashTimer();
+    // Fallback: si la imagen no dispara onLoad/onError, no dejar splash pegado.
+    const fallback = window.setTimeout(() => startSplashTimer(), 1200);
+    return () => {
+      window.clearTimeout(fallback);
+      // No limpiar splashTimerRef aquí: en StrictMode el cleanup montado/desmontado
+      // cancelaría el hide y el splash se quedaría pegado. El timer se auto-limpia al disparar.
+    };
+  }, [showSplash]);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [canInstall, setCanInstall] = useState(false);
 
@@ -398,6 +446,23 @@ export default function App() {
   if (!unlocked) {
     return (
       <div className="min-h-screen text-slate-100 relative overflow-x-hidden">
+      {showSplash && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#12090d]" aria-label="Cargando">
+          <div className={`splash-construct relative flex items-center justify-center px-8 ${splashLoaded ? 'splash-play' : ''}`}>
+            <div className="splash-glow absolute h-[min(86vw,390px)] w-[min(86vw,390px)] rounded-full" />
+            <div className="splash-ring absolute h-[min(78vw,350px)] w-[min(78vw,350px)] rounded-[2rem]" />
+            <div className="splash-ring splash-ring-delay absolute h-[min(78vw,350px)] w-[min(78vw,350px)] rounded-[2rem]" />
+            <img
+              src="/assets/splash_screen.png"
+              alt="Control de Gastos"
+              className="splash-logo relative w-[min(72vw,320px)] max-w-[320px] rounded-3xl shadow-[0_20px_80px_rgba(0,0,0,0.55)]"
+              draggable={false}
+              onLoad={startSplashTimer}
+              onError={startSplashTimer}
+            />
+          </div>
+        </div>
+      )}
         <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
           <Tranquiluxe />
           <div className="absolute inset-0 bg-black/35" />
@@ -409,13 +474,19 @@ export default function App() {
             <p className="mt-2 text-sm text-slate-300">Tu información se queda en este dispositivo. Entra con la biometría de tu equipo.</p>
 
             <div className="mt-6 space-y-3">
-              <button
-                onClick={bioReady ? unlockWithBiometric : activateBiometric}
-                disabled={bioBusy}
-                className="w-full rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-60"
-              >
-                {bioBusy ? 'Verificando…' : (bioReady ? 'Entrar con biometría' : 'Activar biometría y entrar')}
-              </button>
+              <div className="relative">
+                {!bioBusy && <PulseRings />}
+                <button
+                  onClick={bioReady ? unlockWithBiometric : activateBiometric}
+                  disabled={bioBusy}
+                  className="relative w-full rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-80"
+                >
+                  <span className="inline-flex items-center justify-center gap-2">
+                    {bioBusy && <SpinnerArc size={18} className="text-white" />}
+                    {bioBusy ? <TextShimmer>Verificando…</TextShimmer> : (bioReady ? 'Entrar con biometría' : 'Activar biometría y entrar')}
+                  </span>
+                </button>
+              </div>
 
               <button
                 onClick={installApp}
@@ -446,6 +517,23 @@ export default function App() {
 
   return (
     <div className="min-h-screen text-slate-100 relative overflow-x-hidden">
+      {showSplash && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#12090d]" aria-label="Cargando">
+          <div className={`splash-construct relative flex items-center justify-center px-8 ${splashLoaded ? 'splash-play' : ''}`}>
+            <div className="splash-glow absolute h-[min(86vw,390px)] w-[min(86vw,390px)] rounded-full" />
+            <div className="splash-ring absolute h-[min(78vw,350px)] w-[min(78vw,350px)] rounded-[2rem]" />
+            <div className="splash-ring splash-ring-delay absolute h-[min(78vw,350px)] w-[min(78vw,350px)] rounded-[2rem]" />
+            <img
+              src="/assets/splash_screen.png"
+              alt="Control de Gastos"
+              className="splash-logo relative w-[min(72vw,320px)] max-w-[320px] rounded-3xl shadow-[0_20px_80px_rgba(0,0,0,0.55)]"
+              draggable={false}
+              onLoad={startSplashTimer}
+              onError={startSplashTimer}
+            />
+          </div>
+        </div>
+      )}
       {/* Fondo animado */}
       <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
         <Tranquiluxe />
@@ -466,8 +554,8 @@ export default function App() {
           </div>
         </header>
 
-        {/* Contenido con transición suave */}
-        <div key={tab} className={tabDir === 'right' ? 'page-enter-right' : 'page-enter-left'}>
+        {/* Contenido con transición suave (GSAP) */}
+        <div key={tab} ref={pageRef}>
         {tab === 'dashboard' && (
           <main className="space-y-4">
             {/* Saldo principal */}
@@ -494,9 +582,7 @@ export default function App() {
                   {tope > 0 ? Math.round((totals.antojosQuincena / tope) * 100) : 0}%
                 </p>
               </div>
-              <div className="h-3 w-full overflow-hidden rounded-full bg-slate-800">
-                <div className={`h-full ${colorBarra} transition-all duration-500`} style={{ width: `${porcentajeAntojos}%` }} />
-              </div>
+              <PercentBar value={porcentajeAntojos} max={100} colorClass={colorBarra} trackClass="bg-slate-800" heightClass="h-3" />
               {tope > 0 && totals.antojosQuincena > tope && (
                 <p className="mt-2 text-xs text-rose-400">Te pasaste del tope de antojos. Mejor pausa las compras pequeñas.</p>
               )}
@@ -763,9 +849,7 @@ export default function App() {
                         </div>
                         <span className="text-sm font-semibold text-emerald-400">{Math.round(progreso)}%</span>
                       </div>
-                      <div className="h-3 w-full overflow-hidden rounded-full bg-slate-800">
-                        <div className="h-full bg-emerald-500 transition-all" style={{ width: `${progreso}%` }} />
-                      </div>
+                      <PercentBar value={progreso} max={100} colorClass="bg-emerald-500" trackClass="bg-slate-800" heightClass="h-3" />
                       <label className="mt-3 block">
                         <span className="mb-1 block text-xs text-slate-400">Objetivo (S/)</span>
                         <input
@@ -801,9 +885,7 @@ export default function App() {
                   <span>Pagado: {formatSoles(totals.deudaPagada)}</span>
                   <span>{state.config.deudaTotal > 0 ? Math.round((totals.deudaPagada / state.config.deudaTotal) * 100) : 0}%</span>
                 </div>
-                <div className="h-3 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div className="h-full bg-indigo-500" style={{ width: `${state.config.deudaTotal > 0 ? clamp((totals.deudaPagada / state.config.deudaTotal) * 100, 0, 100) : 0}%` }} />
-                </div>
+                <PercentBar value={totals.deudaPagada} max={state.config.deudaTotal || 1} colorClass="bg-indigo-500" trackClass="bg-slate-800" heightClass="h-3" />
               </div>
             </section>
 

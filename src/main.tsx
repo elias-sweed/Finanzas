@@ -8,7 +8,7 @@ if ('serviceWorker' in navigator) {
   const prod = Boolean((import.meta as unknown as { env?: { PROD?: boolean } }).env?.PROD);
   if (prod) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch((error) => {
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch((error) => {
         console.log('SW registration failed:', error);
       });
     });
