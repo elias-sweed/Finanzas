@@ -2,6 +2,9 @@
 import './index.css';
 import Dock from './components/Dock';
 import { Home, Target, History, Settings } from 'lucide-react';
+import ActivityRibbon from './components/ActivityRibbon';
+import AnimatedList from './components/AnimatedList';
+import { Tranquiluxe } from 'uvcanvas';
 import { AppState, CategoriaGasto, ESTADO_INICIAL, MetaId, Movimiento } from './types';
 import { exportState, loadState, resetState, saveState } from './storage';
 import { clamp, formatDate, formatSoles, todayISO, uid } from './utils';
@@ -268,14 +271,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto max-w-3xl px-4 pb-36 pt-5">
+      <div className="relative z-10 mx-auto max-w-3xl px-4 pb-36 pt-5">
         <header className="mb-5 flex items-center justify-between">
           <div>
             <p className="text-xs uppercase tracking-widest text-slate-400">PWA Offline</p>
             <h1 className="text-2xl font-bold text-white">Control de Gastos</h1>
             <p className="text-sm text-slate-400">Todo en soles (S/) - Guardado en tu celular</p>
           </div>
-          <div className="rounded-xl bg-slate-900 px-3 py-2 text-right ring-1 ring-slate-800">
+          <div className="rounded-xl bg-slate-900/40 backdrop-blur-[6px] px-3 py-2 text-right ring-1 ring-white/10">
             <p className="text-[10px] uppercase tracking-wider text-slate-400">Saldo libre</p>
             <p className={`text-lg font-bold ${totals.saldoDisponible >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
               {formatSoles(totals.saldoDisponible)}
@@ -288,7 +291,7 @@ export default function App() {
         {tab === 'dashboard' && (
           <main className="space-y-4">
             {/* Saldo principal */}
-            <section className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 p-5 ring-1 ring-slate-700">
+            <section className="rounded-2xl bg-slate-900/40 backdrop-blur-[6px] p-5 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.25)]">
               <p className="text-sm text-slate-300">Saldo Libre Disponible</p>
               <p className={`mt-1 text-4xl font-extrabold ${totals.saldoDisponible >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {formatSoles(totals.saldoDisponible)}
@@ -299,7 +302,7 @@ export default function App() {
             </section>
 
             {/* Barra de tope antojos */}
-            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
               <div className="mb-2 flex items-end justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium text-slate-200">Tope para Antojos (quincena)</p>
@@ -327,22 +330,73 @@ export default function App() {
 
             {/* Tarjetas resumen */}
             <section className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
                 <p className="text-xs text-slate-400">Saldo Ahorrado</p>
                 <p className="mt-1 text-2xl font-bold text-emerald-400">{formatSoles(totals.saldoAhorrado)}</p>
                 <p className="mt-1 text-[11px] text-slate-500">En tus metas</p>
               </div>
-              <div className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
                 <p className="text-xs text-slate-400">Pendiente de Deuda</p>
                 <p className="mt-1 text-2xl font-bold text-rose-400">{formatSoles(totals.deudaPendiente)}</p>
                 <p className="mt-1 text-[11px] text-slate-500">De {formatSoles(state.config.deudaTotal)}</p>
               </div>
             </section>
 
+            {/* Flujo de gastos */}
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-200">Flujo de gastos</p>
+                  <p className="text-xs text-slate-400">Cómo se mueven tus gastos en el tiempo</p>
+                </div>
+              </div>
+              {(() => {
+                const gastos = state.movimientos
+                  .filter((m) => m.tipo === 'gasto')
+                  .slice()
+                  .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
+                if (gastos.length === 0) {
+                  return (
+                    <div className="rounded-xl bg-slate-950/35 p-5 text-center ring-1 ring-white/10">
+                      <p className="text-sm text-slate-300">Aún no hay gastos para mostrar.</p>
+                      <p className="mt-1 text-xs text-slate-500">Registra un gasto y verás aquí su flujo.</p>
+                    </div>
+                  );
+                }
+                let acumulado = 0;
+                const data = gastos.map((g) => {
+                  acumulado += g.monto;
+                  const d = new Date(g.fecha);
+                  const label = isNaN(d.getTime())
+                    ? 'Gasto'
+                    : d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+                  return { label, value: acumulado };
+                });
+                return (
+                  <div className="flex justify-center overflow-x-auto">
+                    <ActivityRibbon
+                      label="Flujo de gastos"
+                      unit="S/"
+                      data={data}
+                      color="#fb7185"
+                      width={Math.min(720, Math.max(320, data.length * 72))}
+                      height={130}
+                      strokeWidth={2.25}
+                      rounded
+                      showGrid
+                      showDelta
+                      showRange
+                      formatValue={(v) => v.toFixed(2)}
+                    />
+                  </div>
+                );
+              })()}
+            </section>
+
             {/* Formularios rápidos */}
             <section className="grid gap-4 md:grid-cols-2">
               {/* Ingreso */}
-              <div className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
                 <h2 className="mb-3 text-lg font-semibold text-white">+ Registrar Ingreso</h2>
                 <div className="space-y-3">
                   <label className="block">
@@ -353,7 +407,7 @@ export default function App() {
                       step="0.01"
                       value={ingresoMonto}
                       onChange={(e) => { setIngresoMonto(e.target.value); if (!ingresoTouched) setIngresoTouched(true); }}
-                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                       placeholder="Ej. 150"
                     />
                   </label>
@@ -363,7 +417,7 @@ export default function App() {
                       type="text"
                       value={ingresoConcepto}
                       onChange={(e) => setIngresoConcepto(e.target.value)}
-                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                       placeholder="Ej. Quincena Cinestar"
                     />
                   </label>
@@ -377,7 +431,7 @@ export default function App() {
                       step="0.01"
                       value={ingresoAhorro}
                       onChange={(e) => setIngresoAhorro(e.target.value)}
-                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                       placeholder={ahorroSugerido.toFixed(2)}
                     />
                   </label>
@@ -386,14 +440,14 @@ export default function App() {
                     <select
                       value={ingresoMeta}
                       onChange={(e) => setIngresoMeta(e.target.value as MetaId)}
-                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                     >
                       {state.metas.map((m) => (
                         <option key={m.id} value={m.id}>{m.nombre}</option>
                       ))}
                     </select>
                   </label>
-                  <div className="rounded-xl bg-slate-950/60 p-2 text-xs text-slate-400 ring-1 ring-slate-800">
+                  <div className="rounded-xl bg-slate-950/30 p-2 text-xs text-slate-300 ring-1 ring-white/10">
                     Se guardará: <span className="text-emerald-400">{formatSoles(Math.max(0, (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> a ahorro y{' '}
                     <span className="text-white">{formatSoles(Math.max(0, (Number.isFinite(ingresoMontoNum) ? ingresoMontoNum : 0) - (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> libre.
                   </div>
@@ -407,7 +461,7 @@ export default function App() {
               </div>
 
               {/* Gasto */}
-              <div className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
                 <h2 className="mb-3 text-lg font-semibold text-white">- Registrar Gasto</h2>
                 <div className="space-y-3">
                   <label className="block">
@@ -418,7 +472,7 @@ export default function App() {
                       step="0.01"
                       value={gastoMonto}
                       onChange={(e) => setGastoMonto(e.target.value)}
-                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                       placeholder="Ej. 12.50"
                     />
                   </label>
@@ -432,7 +486,7 @@ export default function App() {
                           className={`rounded-xl px-3 py-2 text-sm font-medium ring-1 transition ${
                             gastoCategoria === cat
                               ? 'bg-indigo-600 text-white ring-indigo-500'
-                              : 'bg-slate-950 text-slate-300 ring-slate-700 hover:bg-slate-800'
+                              : 'bg-slate-950/30 text-slate-200 ring-white/10 hover:bg-white/10'
                           }`}
                         >
                           {cat}
@@ -446,7 +500,7 @@ export default function App() {
                       type="text"
                       value={gastoNota}
                       onChange={(e) => setGastoNota(e.target.value)}
-                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                       placeholder="Ej. gaseosa"
                     />
                   </label>
@@ -469,14 +523,14 @@ export default function App() {
 
         {tab === 'metas' && (
           <main className="space-y-4">
-            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
               <h2 className="mb-1 text-lg font-semibold text-white">Metas de ahorro</h2>
               <p className="mb-4 text-sm text-slate-400">El ahorro se suma cuando registras un ingreso y eliges una meta.</p>
               <div className="space-y-4">
                 {state.metas.map((meta) => {
                   const progreso = meta.objetivo > 0 ? clamp((meta.ahorrado / meta.objetivo) * 100, 0, 100) : 0;
                   return (
-                    <div key={meta.id} className="rounded-xl bg-slate-950/60 p-4 ring-1 ring-slate-800">
+                    <div key={meta.id} className="rounded-xl bg-slate-950/35 p-4 ring-1 ring-white/10">
                       <div className="mb-2 flex items-center justify-between gap-3">
                         <div>
                           <p className="font-medium text-white">{meta.nombre}</p>
@@ -504,15 +558,15 @@ export default function App() {
               </div>
             </section>
 
-            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
               <h2 className="mb-1 text-lg font-semibold text-white">Deuda</h2>
               <p className="text-sm text-slate-400 mb-3">Registra pagos como gasto en la categoría "Pago de Deuda".</p>
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800">
+                <div className="rounded-xl bg-slate-950/35 p-3 ring-1 ring-white/10">
                   <p className="text-xs text-slate-400">Deuda total</p>
                   <p className="text-xl font-bold text-white">{formatSoles(state.config.deudaTotal)}</p>
                 </div>
-                <div className="rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800">
+                <div className="rounded-xl bg-slate-950/35 p-3 ring-1 ring-white/10">
                   <p className="text-xs text-slate-400">Pendiente</p>
                   <p className="text-xl font-bold text-rose-400">{formatSoles(totals.deudaPendiente)}</p>
                 </div>
@@ -532,52 +586,77 @@ export default function App() {
 
         {tab === 'historial' && (
           <main className="space-y-4">
-            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-white">Historial</h2>
                 <span className="text-xs text-slate-400">{state.movimientos.length} movimientos</span>
               </div>
 
               {state.movimientos.length === 0 ? (
-                <div className="rounded-xl bg-slate-950/60 p-6 text-center ring-1 ring-slate-800">
+                <div className="rounded-xl bg-slate-950/35 p-6 text-center ring-1 ring-white/10">
                   <p className="text-slate-300">Aún no hay movimientos.</p>
                   <p className="mt-1 text-sm text-slate-500">Registra un ingreso o un gasto para empezar.</p>
                 </div>
               ) : (
-                <ul className="space-y-2">
-                  {state.movimientos.map((m) => (
-                    <li key={m.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${m.tipo === 'ingreso' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-                            {m.tipo === 'ingreso' ? '+' : '-'}
-                          </span>
-                          <p className="truncate text-sm font-medium text-white">
-                            {m.tipo === 'ingreso' ? m.concepto : (m.categoria ?? 'Gasto')}
+                <AnimatedList
+                  items={state.movimientos.map((m) => ({
+                    id: m.id,
+                    title: m.tipo === 'ingreso' ? m.concepto : (m.categoria ?? 'Gasto'),
+                    description: formatDate(m.fecha) + (m.tipo === 'ingreso' && m.montoAhorrado ? ` • Ahorro: ${formatSoles(m.montoAhorrado)}` : '') + (m.tipo === 'gasto' && m.nota ? ` • ${m.nota}` : ''),
+                    meta: (m.tipo === 'ingreso' ? '+' : '-') + formatSoles(m.monto),
+                  }))}
+                  theme="dark"
+                  width="100%"
+                  maxHeight={420}
+                  radius={14}
+                  gap={10}
+                  stagger={0.04}
+                  fadeSize={36}
+                  frame={false}
+                  showGradients
+                  displayScrollbar={false}
+                  selectOnHover={false}
+                  enableArrowNavigation
+                  animateOnce={false}
+                  initialSelectedIndex={-1}
+                  renderItem={(_item, index) => {
+                    const m = state.movimientos[index];
+                    if (!m) return null;
+                    const isIngreso = m.tipo === 'ingreso';
+                    return (
+                      <div className="flex w-full items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className={`inline-flex h-7 w-7 flex-none items-center justify-center rounded-full text-xs font-bold ${isIngreso ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+                              {isIngreso ? '+' : '-'}
+                            </span>
+                            <p className="truncate text-sm font-medium text-white">
+                              {isIngreso ? m.concepto : (m.categoria ?? 'Gasto')}
+                            </p>
+                          </div>
+                          <p className="mt-1 truncate text-[11px] text-slate-400 pl-9">
+                            {formatDate(m.fecha)}
+                            {isIngreso && m.montoAhorrado ? ` • Ahorro: ${formatSoles(m.montoAhorrado)}` : ''}
+                            {!isIngreso && m.nota ? ` • ${m.nota}` : ''}
                           </p>
                         </div>
-                        <p className="mt-1 text-[11px] text-slate-400">
-                          {formatDate(m.fecha)}
-                          {m.tipo === 'ingreso' && m.montoAhorrado ? ` - Ahorro: ${formatSoles(m.montoAhorrado)}` : ''}
-                          {m.tipo === 'gasto' && m.nota ? ` - ${m.nota}` : ''}
-                        </p>
+                        <div className="flex flex-none items-center gap-2">
+                          <span className={`text-sm font-semibold ${isIngreso ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {isIngreso ? '+' : '-'}{formatSoles(m.monto)}
+                          </span>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); deleteMovimiento(m.id); }}
+                            className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-rose-300"
+                            aria-label="Eliminar movimiento"
+                            title="Eliminar"
+                          >
+                            Eliminar
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className={`text-sm font-semibold ${m.tipo === 'ingreso' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {m.tipo === 'ingreso' ? '+' : '-'}{formatSoles(m.monto)}
-                        </span>
-                        <button
-                          onClick={() => deleteMovimiento(m.id)}
-                          className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-rose-300"
-                          aria-label="Eliminar movimiento"
-                          title="Eliminar"
-                        >
-                          Eliminar
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                    );
+                  }}
+                />
               )}
             </section>
           </main>
@@ -585,7 +664,7 @@ export default function App() {
 
         {tab === 'ajustes' && (
           <main className="space-y-4">
-            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
               <h2 className="mb-1 text-lg font-semibold text-white">Ajustes</h2>
               <p className="mb-4 text-sm text-slate-400">Configura tus valores reales. Se guardan automáticamente.</p>
 
@@ -597,7 +676,7 @@ export default function App() {
                     step="0.01"
                     value={ajusteSaldoInicial}
                     onChange={(e) => setAjusteSaldoInicial(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                    className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                     placeholder={String(state.config.saldoInicial)}
                   />
                 </label>
@@ -609,7 +688,7 @@ export default function App() {
                     min="0"
                     value={ajusteTopeAntojos}
                     onChange={(e) => setAjusteTopeAntojos(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                    className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                     placeholder={String(state.config.topeAntojos)}
                   />
                 </label>
@@ -621,7 +700,7 @@ export default function App() {
                     min="0"
                     value={ajusteDeudaTotal}
                     onChange={(e) => setAjusteDeudaTotal(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                    className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
                     placeholder={String(state.config.deudaTotal)}
                   />
                 </label>
@@ -634,11 +713,11 @@ export default function App() {
               </div>
             </section>
 
-            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
               <h3 className="mb-2 font-semibold text-white">Datos</h3>
               <p className="mb-3 text-sm text-slate-400">Puedes exportar un respaldo o borrar todo para empezar de cero.</p>
               <div className="grid grid-cols-2 gap-2">
-                <button onClick={handleExport} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">
+                <button onClick={handleExport} className="rounded-xl bg-slate-900/50 backdrop-blur-sm px-4 py-2 text-sm font-medium text-white ring-1 ring-white/10 hover:bg-slate-800/60">
                   Exportar JSON
                 </button>
                 <button onClick={handleReset} className="rounded-xl bg-rose-600/20 px-4 py-2 text-sm font-medium text-rose-300 ring-1 ring-rose-500/30 hover:bg-rose-600/30">
@@ -647,7 +726,7 @@ export default function App() {
               </div>
             </section>
 
-            <section className="rounded-2xl bg-slate-900/50 p-4 text-xs text-slate-400 ring-1 ring-slate-800">
+            <section className="rounded-2xl bg-slate-900/35 backdrop-blur-[6px] p-4 text-xs text-slate-300 ring-1 ring-white/10">
               <p className="font-medium text-slate-300 mb-1">Cómo funciona (rápido)</p>
               <ul className="list-disc space-y-1 pl-4">
                 <li>El saldo libre = saldo inicial + ingresos - ahorro separado - gastos.</li>

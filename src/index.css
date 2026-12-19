@@ -80,3 +80,9 @@ body {
 * {
   -webkit-tap-highlight-color: transparent;
 }
+
+
+/* uvcanvas background fill */
+canvas {
+  display: block;
+}
