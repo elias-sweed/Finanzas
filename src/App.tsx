@@ -71,6 +71,127 @@ export default function App() {
   };
   const [toast, setToast] = useState<ToastData>(null);
 
+  // Biometría (gate local, sin login)
+  const [unlocked, setUnlocked] = useState(() => { try { return localStorage.getItem('gastos_bio_test_skip') === '1'; } catch { return false; } });
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioError, setBioError] = useState<string | null>(null);
+  const [bioReady, setBioReady] = useState<boolean>(() => !!localStorage.getItem('gastos_bio_cred_v1'));
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [canInstall, setCanInstall] = useState(false);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as any);
+      setCanInstall(true);
+    };
+    const onInstalled = () => {
+      setCanInstall(false);
+      setDeferredPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  async function installApp() {
+    if (!deferredPrompt) {
+      setBioError('Si no aparece el instalador automático, usa el menú del navegador: "Agregar a pantalla de inicio" / "Instalar app".');
+      return;
+    }
+    try {
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      setDeferredPrompt(null);
+      setCanInstall(false);
+    } catch {
+      showToast('error', 'No se pudo iniciar la instalación.');
+    }
+  }
+
+  function bufToB64(buf: ArrayBuffer) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    bytes.forEach((b) => (bin += String.fromCharCode(b)));
+    return btoa(bin);
+  }
+  function b64ToBuf(b64: string) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  async function activateBiometric() {
+    setBioError(null);
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      setBioError('Tu dispositivo/navegador no soporta biometría (WebAuthn).');
+      return;
+    }
+    setBioBusy(true);
+    try {
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const userId = crypto.getRandomValues(new Uint8Array(16));
+      const cred = (await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: 'Control de Gastos' },
+          user: { id: userId, name: 'usuario-local', displayName: 'Usuario local' },
+          pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+          timeout: 60000,
+          attestation: 'none',
+        },
+      })) as PublicKeyCredential | null;
+
+      if (!cred) throw new Error('No se creó la credencial.');
+      localStorage.setItem('gastos_bio_cred_v1', bufToB64(cred.rawId));
+      setBioReady(true);
+      setUnlocked(true);
+      showToast('success', 'Biometría activada.');
+    } catch (e: any) {
+      if (e?.name === 'NotAllowedError') setBioError('Activación cancelada o no permitida.');
+      else setBioError('No se pudo activar la biometría en este dispositivo.');
+    } finally {
+      setBioBusy(false);
+    }
+  }
+
+  async function unlockWithBiometric() {
+    setBioError(null);
+    const stored = localStorage.getItem('gastos_bio_cred_v1');
+    if (!stored) {
+      setBioError('Primero activa la biometría.');
+      return;
+    }
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      setBioError('Tu dispositivo/navegador no soporta biometría (WebAuthn).');
+      return;
+    }
+    setBioBusy(true);
+    try {
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge,
+          allowCredentials: [{ id: b64ToBuf(stored), type: 'public-key', transports: ['internal'] }],
+          userVerification: 'required',
+          timeout: 60000,
+        },
+      });
+      if (!assertion) throw new Error('Sin autenticación');
+      setUnlocked(true);
+    } catch (e: any) {
+      if (e?.name === 'NotAllowedError') setBioError('No se pudo verificar la biometría.');
+      else setBioError('No se pudo desbloquear. Intenta de nuevo.');
+    } finally {
+      setBioBusy(false);
+    }
+  }
+
   // Formularios
   const [ingresoMonto, setIngresoMonto] = useState('');
   const [ingresoConcepto, setIngresoConcepto] = useState('');
@@ -270,6 +391,55 @@ export default function App() {
   const colorBarra =
     totals.antojosQuincena <= tope * 0.6 ? 'bg-emerald-500' :
     totals.antojosQuincena <= tope ? 'bg-amber-400' : 'bg-rose-500';
+
+  if (!unlocked) {
+    return (
+      <div className="min-h-screen text-slate-100 relative overflow-x-hidden">
+        <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
+          <Tranquiluxe />
+          <div className="absolute inset-0 bg-black/35" />
+        </div>
+        <div className="relative z-10 mx-auto flex min-h-screen max-w-md items-center px-4 py-10">
+          <div className="w-full rounded-3xl bg-slate-900/45 backdrop-blur-[8px] p-6 ring-1 ring-white/10 shadow-[0_10px_40px_rgba(0,0,0,0.35)]">
+            <p className="text-xs uppercase tracking-[0.25em] text-slate-400">PWA Offline • S/</p>
+            <h1 className="mt-2 text-3xl font-bold text-white">Control de Gastos</h1>
+            <p className="mt-2 text-sm text-slate-300">Tu información se queda en este dispositivo. Entra con la biometría de tu equipo.</p>
+
+            <div className="mt-6 space-y-3">
+              <button
+                onClick={bioReady ? unlockWithBiometric : activateBiometric}
+                disabled={bioBusy}
+                className="w-full rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-60"
+              >
+                {bioBusy ? 'Verificando…' : (bioReady ? 'Entrar con biometría' : 'Activar biometría y entrar')}
+              </button>
+
+              <button
+                onClick={installApp}
+                className="w-full rounded-2xl bg-white/10 px-4 py-3 text-sm font-semibold text-white ring-1 ring-white/15 hover:bg-white/15 active:scale-[0.99]"
+              >
+                {canInstall ? 'Instalar app' : 'Instalar app'}
+              </button>
+            </div>
+
+            {bioError && <p className="mt-4 rounded-xl bg-rose-500/15 px-3 py-2 text-sm text-rose-200 ring-1 ring-rose-400/20">{bioError}</p>}
+
+            <button
+              onClick={() => { localStorage.setItem('gastos_bio_test_skip','1'); setUnlocked(true); }}
+              className="mt-4 w-full text-center text-xs text-slate-400 underline underline-offset-2 hover:text-slate-200"
+            >
+              Continuar sin biometría en este dispositivo
+            </button>
+
+            <div className="mt-5 rounded-2xl bg-black/20 p-3 ring-1 ring-white/10">
+              <p className="text-xs text-slate-300"><span className="font-semibold text-slate-100">Sin login.</span> Solo se usa la biometría del dispositivo (huella/rostro/PIN del sistema) como acceso.</p>
+              <p className="mt-1 text-[11px] text-slate-400">{bioReady ? 'Biometría activada en este dispositivo.' : 'Aún no activas la biometría en este dispositivo.'}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen text-slate-100 relative overflow-x-hidden">
