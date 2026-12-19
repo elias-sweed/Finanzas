@@ -10,6 +10,7 @@ import SwipeToast from './components/SwipeToast';
 import MagicBento from './components/MagicBento';
 import { parsePlinYapeText } from './usePlinYapePrefill';
 import { SpinnerArc, TextShimmer, PulseRings, PercentBar } from './components/MicroEffects';
+import ElectricBorder from './components/ElectricBorder';
 import { AppState, CategoriaGasto, ESTADO_INICIAL, MetaId, Movimiento } from './types';
 import { exportState, loadState, resetState, saveState } from './storage';
 import { clamp, formatDate, formatSoles, todayISO, uid } from './utils';
@@ -472,10 +473,32 @@ export default function App() {
           <div className="absolute inset-0 bg-black/35" />
         </div>
         <div className="relative z-10 mx-auto flex min-h-screen max-w-md items-center px-4 py-10">
+          <ElectricBorder
+            color="#d4af37"
+            glowColor="#f0c75e"
+            speed={0.7}
+            chaos={0.5}
+            spread={0.5}
+            strands={2}
+            thickness={1.2}
+            intensity={0.7}
+            glow={0.55}
+            arcs={1}
+            flicker={0.35}
+            borderRadius={24}
+            className="w-full"
+          >
           <div className="w-full rounded-3xl bg-slate-900/45 backdrop-blur-[8px] p-6 ring-1 ring-white/10 shadow-[0_10px_40px_rgba(0,0,0,0.35)]">
-            <p className="text-xs uppercase tracking-[0.25em] text-slate-400">PWA Offline • S/</p>
-            <h1 className="mt-2 text-3xl font-bold text-white">Control de Gastos</h1>
-            <p className="mt-2 text-sm text-slate-300">Tu información se queda en este dispositivo. Entra con la biometría de tu equipo.</p>
+            <div className="flex flex-col items-center text-center">
+              <img
+                src="/assets/icon-192x192.svg"
+                alt="Control de Gastos"
+                className="h-20 w-20 rounded-2xl shadow-[0_10px_30px_rgba(0,0,0,0.35)]"
+                draggable={false}
+              />
+              <h1 className="mt-4 text-2xl font-bold text-white">Control de Gastos</h1>
+              <p className="mt-1 text-sm text-slate-300">Entra con la biometría de tu equipo.</p>
+            </div>
 
             <div className="mt-6 space-y-3">
               <div className="relative">
@@ -508,12 +531,8 @@ export default function App() {
             >
               Continuar sin biometría en este dispositivo
             </button>
-
-            <div className="mt-5 rounded-2xl bg-black/20 p-3 ring-1 ring-white/10">
-              <p className="text-xs text-slate-300"><span className="font-semibold text-slate-100">Sin login.</span> Solo se usa la biometría del dispositivo (huella/rostro/PIN del sistema) como acceso.</p>
-              <p className="mt-1 text-[11px] text-slate-400">{bioReady ? 'Biometría activada en este dispositivo.' : 'Aún no activas la biometría en este dispositivo.'}</p>
-            </div>
           </div>
+          </ElectricBorder>
         </div>
       </div>
     );
