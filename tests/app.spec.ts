@@ -1,14 +1,18 @@
-﻿import { test, expect } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
 test('la app carga y muestra el dashboard', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Control de Gastos')).toBeVisible();
   await expect(page.getByText('Saldo Libre Disponible')).toBeVisible();
-  await expect(page.getByText('Flujo de gastos')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guardar gasto' })).toBeVisible();
 });
 
-test('navega por el dock a Metas, Historial y Ajustes', async ({ page }) => {
+test('navega por el dock a Resumen, Metas, Historial y Ajustes', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Resumen' }).click();
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+  await expect(page.getByText('Flujo de gastos', { exact: true })).toBeVisible();
+
   await page.getByRole('button', { name: 'Metas' }).click();
   await expect(page.getByText('Metas de ahorro')).toBeVisible();
 
@@ -19,14 +23,15 @@ test('navega por el dock a Metas, Historial y Ajustes', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Ajustes' })).toBeVisible();
 });
 
-test('registra un ingreso y se refleja en historial', async ({ page }) => {
+test('registra un gasto rápido desde inicio y se refleja en historial', async ({ page }) => {
   await page.goto('/');
-  await page.getByPlaceholder('Ej. 150').fill('100');
-  await page.getByPlaceholder('Ej. Quincena Cinestar').fill('Pago prueba');
-  await page.getByRole('button', { name: 'Guardar ingreso' }).click();
+  await page.getByPlaceholder('Ej. 12.50').fill('12.50');
+  await page.getByRole('button', { name: 'Antojos' }).click();
+  await page.getByPlaceholder('Ej. gaseosa').fill('Gasto prueba');
+  await page.getByRole('button', { name: 'Guardar gasto' }).click();
 
-  await expect(page.getByText('Ingreso registrado.')).toBeVisible();
+  await expect(page.getByText('Gasto registrado.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Historial' }).click();
-  await expect(page.getByText('Pago prueba')).toBeVisible();
+  await expect(page.getByText('Gasto prueba')).toBeVisible();
 });

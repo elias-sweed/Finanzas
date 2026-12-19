@@ -34,3 +34,7 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# Stale compiled JS in src (use TS/TSX sources)
+src/**/*.js
+

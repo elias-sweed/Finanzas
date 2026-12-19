@@ -1,18 +1,20 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import './index.css';
 import Dock from './components/Dock';
-import { Home, Target, History, Settings } from 'lucide-react';
+import { Home, Target, History, Settings, BarChart3 } from 'lucide-react';
 import ActivityRibbon from './components/ActivityRibbon';
 import AnimatedList from './components/AnimatedList';
-import { Tranquiluxe } from 'uvcanvas';
+import Tranquiluxe from './components/Tranquiluxe';
+import SwipeToast from './components/SwipeToast';
+import MagicBento from './components/MagicBento';
 import { AppState, CategoriaGasto, ESTADO_INICIAL, MetaId, Movimiento } from './types';
 import { exportState, loadState, resetState, saveState } from './storage';
 import { clamp, formatDate, formatSoles, todayISO, uid } from './utils';
 
-type Tab = 'dashboard' | 'metas' | 'historial' | 'ajustes';
-const TAB_ORDER: Tab[] = ['dashboard', 'metas', 'historial', 'ajustes'];
+type Tab = 'dashboard' | 'resumen' | 'metas' | 'historial' | 'ajustes';
+const TAB_ORDER: Tab[] = ['dashboard', 'resumen', 'metas', 'historial', 'ajustes'];
 
-type Toast = { id: string; type: 'success' | 'error' | 'info'; message: string } | null;
+type ToastData = { id: string; type: 'success' | 'error' | 'info'; message: string } | null;
 
 const CATEGORIAS: CategoriaGasto[] = ['Antojos', 'Gasolina', 'Pago de Deuda', 'Salidas/Otros'];
 
@@ -67,7 +69,7 @@ export default function App() {
     setTabDir(nxt >= curr ? 'right' : 'left');
     setTab(next);
   };
-  const [toast, setToast] = useState<Toast>(null);
+  const [toast, setToast] = useState<ToastData>(null);
 
   // Formularios
   const [ingresoMonto, setIngresoMonto] = useState('');
@@ -270,7 +272,12 @@ export default function App() {
     totals.antojosQuincena <= tope ? 'bg-amber-400' : 'bg-rose-500';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen text-slate-100 relative overflow-x-hidden">
+      {/* Fondo animado */}
+      <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
+        <Tranquiluxe />
+        <div className="absolute inset-0 bg-black/25" />
+      </div>
       <div className="relative z-10 mx-auto max-w-3xl px-4 pb-36 pt-5">
         <header className="mb-5 flex items-center justify-between">
           <div>
@@ -342,124 +349,8 @@ export default function App() {
               </div>
             </section>
 
-            {/* Flujo de gastos */}
-            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium text-slate-200">Flujo de gastos</p>
-                  <p className="text-xs text-slate-400">Cómo se mueven tus gastos en el tiempo</p>
-                </div>
-              </div>
-              {(() => {
-                const gastos = state.movimientos
-                  .filter((m) => m.tipo === 'gasto')
-                  .slice()
-                  .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
-                if (gastos.length === 0) {
-                  return (
-                    <div className="rounded-xl bg-slate-950/35 p-5 text-center ring-1 ring-white/10">
-                      <p className="text-sm text-slate-300">Aún no hay gastos para mostrar.</p>
-                      <p className="mt-1 text-xs text-slate-500">Registra un gasto y verás aquí su flujo.</p>
-                    </div>
-                  );
-                }
-                let acumulado = 0;
-                const data = gastos.map((g) => {
-                  acumulado += g.monto;
-                  const d = new Date(g.fecha);
-                  const label = isNaN(d.getTime())
-                    ? 'Gasto'
-                    : d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
-                  return { label, value: acumulado };
-                });
-                return (
-                  <div className="flex justify-center overflow-x-auto">
-                    <ActivityRibbon
-                      label="Flujo de gastos"
-                      unit="S/"
-                      data={data}
-                      color="#fb7185"
-                      width={Math.min(720, Math.max(320, data.length * 72))}
-                      height={130}
-                      strokeWidth={2.25}
-                      rounded
-                      showGrid
-                      showDelta
-                      showRange
-                      formatValue={(v) => v.toFixed(2)}
-                    />
-                  </div>
-                );
-              })()}
-            </section>
-
-            {/* Formularios rápidos */}
+            {/* Registro rápido */}
             <section className="grid gap-4 md:grid-cols-2">
-              {/* Ingreso */}
-              <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
-                <h2 className="mb-3 text-lg font-semibold text-white">+ Registrar Ingreso</h2>
-                <div className="space-y-3">
-                  <label className="block">
-                    <span className="mb-1 block text-xs text-slate-400">Monto (S/)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={ingresoMonto}
-                      onChange={(e) => { setIngresoMonto(e.target.value); if (!ingresoTouched) setIngresoTouched(true); }}
-                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
-                      placeholder="Ej. 150"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-xs text-slate-400">Concepto</span>
-                    <input
-                      type="text"
-                      value={ingresoConcepto}
-                      onChange={(e) => setIngresoConcepto(e.target.value)}
-                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
-                      placeholder="Ej. Quincena Cinestar"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-xs text-slate-400">
-                      Separar para ahorro (sugerido {state.config.porcentajeAhorroDefault}%: {formatSoles(ahorroSugerido)})
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={ingresoAhorro}
-                      onChange={(e) => setIngresoAhorro(e.target.value)}
-                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
-                      placeholder={ahorroSugerido.toFixed(2)}
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-xs text-slate-400">Meta de ahorro</span>
-                    <select
-                      value={ingresoMeta}
-                      onChange={(e) => setIngresoMeta(e.target.value as MetaId)}
-                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
-                    >
-                      {state.metas.map((m) => (
-                        <option key={m.id} value={m.id}>{m.nombre}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="rounded-xl bg-slate-950/30 p-2 text-xs text-slate-300 ring-1 ring-white/10">
-                    Se guardará: <span className="text-emerald-400">{formatSoles(Math.max(0, (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> a ahorro y{' '}
-                    <span className="text-white">{formatSoles(Math.max(0, (Number.isFinite(ingresoMontoNum) ? ingresoMontoNum : 0) - (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> libre.
-                  </div>
-                  <button
-                    onClick={addIngreso}
-                    className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-500 active:scale-[0.99]"
-                  >
-                    Guardar ingreso
-                  </button>
-                </div>
-              </div>
-
               {/* Gasto */}
               <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
                 <h2 className="mb-3 text-lg font-semibold text-white">- Registrar Gasto</h2>
@@ -658,6 +549,305 @@ export default function App() {
                   }}
                 />
               )}
+
+              {/* Ingreso */}
+              <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
+                <h2 className="mb-3 text-lg font-semibold text-white">+ Registrar Ingreso</h2>
+                <div className="space-y-3">
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Monto (S/)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={ingresoMonto}
+                      onChange={(e) => { setIngresoMonto(e.target.value); if (!ingresoTouched) setIngresoTouched(true); }}
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                      placeholder="Ej. 150"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Concepto</span>
+                    <input
+                      type="text"
+                      value={ingresoConcepto}
+                      onChange={(e) => setIngresoConcepto(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                      placeholder="Ej. Quincena Cinestar"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">
+                      Separar para ahorro (sugerido {state.config.porcentajeAhorroDefault}%: {formatSoles(ahorroSugerido)})
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={ingresoAhorro}
+                      onChange={(e) => setIngresoAhorro(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                      placeholder={ahorroSugerido.toFixed(2)}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Meta de ahorro</span>
+                    <select
+                      value={ingresoMeta}
+                      onChange={(e) => setIngresoMeta(e.target.value as MetaId)}
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                    >
+                      {state.metas.map((m) => (
+                        <option key={m.id} value={m.id}>{m.nombre}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="rounded-xl bg-slate-950/30 p-2 text-xs text-slate-300 ring-1 ring-white/10">
+                    Se guardará: <span className="text-emerald-400">{formatSoles(Math.max(0, (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> a ahorro y{' '}
+                    <span className="text-white">{formatSoles(Math.max(0, (Number.isFinite(ingresoMontoNum) ? ingresoMontoNum : 0) - (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> libre.
+                  </div>
+                  <button
+                    onClick={addIngreso}
+                    className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-500 active:scale-[0.99]"
+                  >
+                    Guardar ingreso
+                  </button>
+                </div>
+              </div>
+
+                          </section>
+          </main>
+        )}
+
+        {tab === 'resumen' && (
+          <main className="space-y-4">
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
+              <h2 className="text-lg font-semibold text-white">Resumen</h2>
+              <p className="text-sm text-slate-400">Mira tus gráficos y el flujo de gastos sin saturar el inicio.</p>
+            </section>
+
+            {/* Flujo de gastos */}
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-200">Flujo de gastos</p>
+                  <p className="text-xs text-slate-400">Cómo se mueven tus gastos en el tiempo</p>
+                </div>
+              </div>
+              {(() => {
+                const gastos = state.movimientos
+                  .filter((m) => m.tipo === 'gasto')
+                  .slice()
+                  .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
+                if (gastos.length === 0) {
+                  return (
+                    <div className="rounded-xl bg-slate-950/35 p-5 text-center ring-1 ring-white/10">
+                      <p className="text-sm text-slate-300">Aún no hay gastos para mostrar.</p>
+                      <p className="mt-1 text-xs text-slate-500">Registra un gasto y verás aquí su flujo.</p>
+                    </div>
+                  );
+                }
+                let acumulado = 0;
+                const data = gastos.map((g) => {
+                  acumulado += g.monto;
+                  const d = new Date(g.fecha);
+                  const label = isNaN(d.getTime())
+                    ? 'Gasto'
+                    : d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+                  return { label, value: acumulado };
+                });
+                return (
+                  <div className="flex justify-center overflow-x-auto">
+                    <ActivityRibbon
+                      label="Flujo de gastos"
+                      unit="S/"
+                      data={data}
+                      color="#fb7185"
+                      width={Math.min(720, Math.max(320, data.length * 72))}
+                      height={130}
+                      strokeWidth={2.25}
+                      rounded
+                      showGrid
+                      showDelta
+                      showRange
+                      formatValue={(v) => v.toFixed(2)}
+                    />
+                  </div>
+                );
+              })()}
+            </section>
+
+            {/* Resumen visual */}
+            <section className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
+              <div className="mb-3">
+                <p className="text-sm font-medium text-slate-200">Resumen visual</p>
+                <p className="text-xs text-slate-400">Gráficos simples para entender tu dinero de un vistazo</p>
+              </div>
+              {(() => {
+                const cats = [
+                  { key: 'Antojos', color: '#fb7185' },
+                  { key: 'Gasolina', color: '#fbbf24' },
+                  { key: 'Pago de Deuda', color: '#60a5fa' },
+                  { key: 'Salidas/Otros', color: '#a78bfa' },
+                ] as const;
+                const catTotals = cats.map(c => ({
+                  ...c,
+                  total: state.movimientos.filter(m => m.tipo === 'gasto' && m.categoria === c.key).reduce((a,m)=>a+m.monto,0),
+                }));
+                const maxCat = Math.max(1, ...catTotals.map(c => c.total));
+                const totalGastosCat = catTotals.reduce((a,c)=>a+c.total,0);
+
+                const balanceItems = [
+                  { label: 'Ingresos', value: totals.totalIngresos, color: '#34d399' },
+                  { label: 'Ahorro', value: totals.totalAhorro, color: '#818cf8' },
+                  { label: 'Gastos', value: totals.totalGastos, color: '#fb7185' },
+                ];
+                const maxBal = Math.max(1, ...balanceItems.map(i=>i.value));
+
+                const metasItems = state.metas.map((m, idx) => ({
+                  nombre: m.nombre,
+                  actual: m.ahorrado,
+                  objetivo: m.objetivo || 1,
+                  color: idx === 0 ? '#34d399' : '#60a5fa',
+                }));
+
+                const deudaPct = state.config.deudaTotal > 0 ? Math.max(0, Math.min(100, ((state.config.deudaTotal - totals.deudaPendiente) / state.config.deudaTotal) * 100)) : 0;
+
+                const cardBase = 'h-full flex flex-col';
+
+                return (
+                  <MagicBento
+                    columns={2}
+                    rowHeight={210}
+                    gap={12}
+                    radius={18}
+                    theme="dark"
+                    glowColor="#818cf8"
+                    enableBorderGlow
+                    enableSpotlight
+                    spotlightRadius={220}
+                    clickEffect
+                    enableStars={false}
+                    particleCount={0}
+                    enableTilt={false}
+                    enableMagnetism={false}
+                    textAutoHide={false}
+                    intro
+                    items={[
+                      {
+                        label: 'Categorías',
+                        title: 'Gastos por categoría',
+                        description: totalGastosCat > 0 ? `Total: ${formatSoles(totalGastosCat)}` : 'Sin gastos registrados',
+                        content: (
+                          <div className={cardBase}>
+                            <p className="text-[12px] font-medium text-slate-300 mb-2">Gastos por categoría</p>
+                            <div className="flex-1 flex items-end gap-2 min-h-[90px]">
+                              {catTotals.map(c => (
+                                <div key={c.key} className="flex-1 flex flex-col items-center gap-1">
+                                  <span className="text-[10px] text-slate-400 tabular-nums">{c.total > 0 ? formatSoles(c.total) : '—'}</span>
+                                  <div className="w-full rounded-t-md transition-all duration-500" style={{ height: `${Math.max(6, (c.total / maxCat) * 100)}%`, background: c.total > 0 ? c.color : 'rgba(255,255,255,0.08)' }} />
+                                </div>
+                              ))}
+                            </div>
+                            <div className="mt-3 grid grid-cols-2 gap-x-2 gap-y-1">
+                              {catTotals.map(c => (
+                                <div key={c.key} className="flex items-center gap-1.5 min-w-0">
+                                  <span className="h-2 w-2 rounded-full flex-none" style={{ background: c.color }} />
+                                  <span className="text-[10px] text-slate-400 truncate">{c.key}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ),
+                      },
+                      {
+                        label: 'Balance',
+                        title: 'Ingresos vs gastos',
+                        description: 'Comparación rápida',
+                        content: (
+                          <div className={cardBase}>
+                            <p className="text-[12px] font-medium text-slate-300 mb-2">Ingresos vs gastos</p>
+                            <div className="flex-1 flex flex-col justify-center gap-3">
+                              {balanceItems.map(item => (
+                                <div key={item.label}>
+                                  <div className="flex items-center justify-between text-[11px] mb-1">
+                                    <span className="flex items-center gap-1.5 text-slate-300"><span className="h-2 w-2 rounded-full" style={{background:item.color}} />{item.label}</span>
+                                    <span className="text-slate-200 tabular-nums">{formatSoles(item.value)}</span>
+                                  </div>
+                                  <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
+                                    <div className="h-full rounded-full transition-all duration-500" style={{ width: `${(item.value / maxBal) * 100}%`, background: item.color }} />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                            <p className="mt-3 text-[10px] text-slate-400">Saldo libre: <span className="text-slate-200 font-medium">{formatSoles(totals.saldoDisponible)}</span></p>
+                          </div>
+                        ),
+                      },
+                      {
+                        label: 'Metas',
+                        title: 'Ahorro por meta',
+                        description: 'Tu progreso real',
+                        content: (
+                          <div className={cardBase}>
+                            <p className="text-[12px] font-medium text-slate-300 mb-2">Ahorro por meta</p>
+                            <div className="flex-1 flex flex-col justify-center gap-3">
+                              {metasItems.map(m => {
+                                const pct = Math.max(0, Math.min(100, (m.actual / m.objetivo) * 100));
+                                return (
+                                  <div key={m.nombre}>
+                                    <div className="flex items-center justify-between text-[11px] mb-1 gap-2">
+                                      <span className="flex items-center gap-1.5 text-slate-300 min-w-0"><span className="h-2 w-2 rounded-full flex-none" style={{background:m.color}} /><span className="truncate">{m.nombre}</span></span>
+                                      <span className="text-slate-200 tabular-nums flex-none">{pct.toFixed(0)}%</span>
+                                    </div>
+                                    <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
+                                      <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: m.color }} />
+                                    </div>
+                                    <p className="mt-1 text-[10px] text-slate-500">{formatSoles(m.actual)} / {formatSoles(m.objetivo)}</p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ),
+                      },
+                      {
+                        label: 'Deuda',
+                        title: 'Pago de deuda',
+                        description: totals.deudaPendiente <= 0 ? 'Deuda pagada' : 'Pendiente por pagar',
+                        content: (
+                          <div className={cardBase}>
+                            <p className="text-[12px] font-medium text-slate-300 mb-2">Pago de deuda</p>
+                            <div className="flex-1 flex flex-col justify-center">
+                              <div className="flex items-center justify-between text-[11px] mb-2">
+                                <span className="text-slate-300">Pagado</span>
+                                <span className="text-slate-200 tabular-nums">{deudaPct.toFixed(0)}%</span>
+                              </div>
+                              <div className="h-3 rounded-full bg-white/10 overflow-hidden">
+                                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${deudaPct}%`, background: '#60a5fa' }} />
+                              </div>
+                              <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
+                                <div className="rounded-lg bg-white/5 p-2 ring-1 ring-white/10">
+                                  <p className="text-slate-400">Pagado</p>
+                                  <p className="text-slate-100 font-medium">{formatSoles(Math.max(0, state.config.deudaTotal - totals.deudaPendiente))}</p>
+                                </div>
+                                <div className="rounded-lg bg-white/5 p-2 ring-1 ring-white/10">
+                                  <p className="text-slate-400">Pendiente</p>
+                                  <p className="text-rose-300 font-medium">{formatSoles(totals.deudaPendiente)}</p>
+                                </div>
+                              </div>
+                              <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-400">
+                                <span className="h-2 w-2 rounded-full bg-sky-400" /> Pagado
+                                <span className="h-2 w-2 rounded-full bg-white/20 ml-2" /> Falta
+                              </div>
+                            </div>
+                          </div>
+                        ),
+                      },
+                    ]}
+                  />
+                );
+              })()}
             </section>
           </main>
         )}
@@ -746,6 +936,7 @@ export default function App() {
           <Dock
             items={[
               { icon: <Home size="1em" strokeWidth={1.8} />, label: 'Inicio', active: tab === 'dashboard', onClick: () => goTab('dashboard') },
+              { icon: <BarChart3 size="1em" strokeWidth={1.8} />, label: 'Resumen', active: tab === 'resumen', onClick: () => goTab('resumen') },
               { icon: <Target size="1em" strokeWidth={1.8} />, label: 'Metas', active: tab === 'metas', onClick: () => goTab('metas') },
               { icon: <History size="1em" strokeWidth={1.8} />, label: 'Historial', active: tab === 'historial', onClick: () => goTab('historial') },
               { icon: <Settings size="1em" strokeWidth={1.8} />, label: 'Ajustes', active: tab === 'ajustes', onClick: () => goTab('ajustes') },
@@ -769,18 +960,26 @@ export default function App() {
         </div>
       </div>
 
-      {/* Toast */}
-      {toast && (
-        <div className="fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2">
-          <div className={`rounded-xl px-4 py-3 text-sm font-medium shadow-lg ring-1 ${
-            toast.type === 'success' ? 'bg-emerald-600 text-white ring-emerald-400/30' :
-            toast.type === 'error' ? 'bg-rose-600 text-white ring-rose-400/30' :
-            'bg-slate-800 text-white ring-slate-600'
-          }`}>
-            {toast.message}
-          </div>
-        </div>
-      )}
+            {/* Toast */}
+      <SwipeToast
+        open={!!toast}
+        onClose={() => setToast(null)}
+        title={toast?.message ?? ''}
+        description={toast?.type === 'success' ? 'Listo.' : toast?.type === 'error' ? 'Revisa e inténtalo de nuevo.' : 'Aviso.'}
+        background={toast?.type === 'error' ? '#3f1116' : toast?.type === 'info' ? '#1e293b' : '#052e1f'}
+        color="#f8fafc"
+        fuseColor={toast?.type === 'error' ? '#fb7185' : toast?.type === 'info' ? '#818cf8' : '#34d399'}
+        width={360}
+        radius={14}
+        slideMs={380}
+        settleBounce={0.18}
+        swipeDistance={40}
+        duration={2400}
+        fuse="bottom"
+        pauseOnHover
+        closeButton={false}
+        className="!bottom-[calc(112px+env(safe-area-inset-bottom,0px))]"
+      />
     </div>
   );
 }
