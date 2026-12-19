@@ -1,10 +1,13 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import './index.css';
+import Dock from './components/Dock';
+import { Home, Target, History, Settings } from 'lucide-react';
 import { AppState, CategoriaGasto, ESTADO_INICIAL, MetaId, Movimiento } from './types';
 import { exportState, loadState, resetState, saveState } from './storage';
 import { clamp, formatDate, formatSoles, todayISO, uid } from './utils';
 
 type Tab = 'dashboard' | 'metas' | 'historial' | 'ajustes';
+const TAB_ORDER: Tab[] = ['dashboard', 'metas', 'historial', 'ajustes'];
 
 type Toast = { id: string; type: 'success' | 'error' | 'info'; message: string } | null;
 
@@ -53,6 +56,14 @@ function computeTotals(state: AppState) {
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState());
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [tabDir, setTabDir] = useState<'left' | 'right'>('right');
+  const goTab = (next: Tab) => {
+    if (next === tab) return;
+    const curr = TAB_ORDER.indexOf(tab);
+    const nxt = TAB_ORDER.indexOf(next);
+    setTabDir(nxt >= curr ? 'right' : 'left');
+    setTab(next);
+  };
   const [toast, setToast] = useState<Toast>(null);
 
   // Formularios
@@ -136,7 +147,7 @@ export default function App() {
     setIngresoMeta('fondo-emergencia');
     setIngresoTouched(false);
     showToast('success', 'Ingreso registrado.');
-    setTab('dashboard');
+    goTab('dashboard');
   }
 
   function addGasto() {
@@ -165,7 +176,7 @@ export default function App() {
     setGastoNota('');
     setGastoCategoria('Antojos');
     showToast('success', 'Gasto registrado.');
-    setTab('dashboard');
+    goTab('dashboard');
   }
 
   function deleteMovimiento(id: string) {
@@ -257,7 +268,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto max-w-3xl px-4 pb-28 pt-5">
+      <div className="mx-auto max-w-3xl px-4 pb-36 pt-5">
         <header className="mb-5 flex items-center justify-between">
           <div>
             <p className="text-xs uppercase tracking-widest text-slate-400">PWA Offline</p>
@@ -272,26 +283,8 @@ export default function App() {
           </div>
         </header>
 
-        {/* Tabs */}
-        <nav className="mb-5 grid grid-cols-4 gap-2 rounded-2xl bg-slate-900 p-1 ring-1 ring-slate-800">
-          {([
-            { id: 'dashboard', label: 'Inicio' },
-            { id: 'metas', label: 'Metas' },
-            { id: 'historial', label: 'Historial' },
-            { id: 'ajustes', label: 'Ajustes' },
-          ] as const).map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`rounded-xl px-2 py-2 text-sm font-medium transition ${
-                tab === t.id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-
+        {/* Contenido con transición suave */}
+        <div key={tab} className={tabDir === 'right' ? 'page-enter-right' : 'page-enter-left'}>
         {tab === 'dashboard' && (
           <main className="space-y-4">
             {/* Saldo principal */}
@@ -665,6 +658,36 @@ export default function App() {
             </section>
           </main>
         )}
+        </div>
+      </div>
+
+      {/* Dock navbar */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-28" style={{ paddingBottom: 'max(0px, env(safe-area-inset-bottom))' }}>
+        <div className="relative h-full w-full pointer-events-auto">
+          <Dock
+            items={[
+              { icon: <Home size="1em" strokeWidth={1.8} />, label: 'Inicio', active: tab === 'dashboard', onClick: () => goTab('dashboard') },
+              { icon: <Target size="1em" strokeWidth={1.8} />, label: 'Metas', active: tab === 'metas', onClick: () => goTab('metas') },
+              { icon: <History size="1em" strokeWidth={1.8} />, label: 'Historial', active: tab === 'historial', onClick: () => goTab('historial') },
+              { icon: <Settings size="1em" strokeWidth={1.8} />, label: 'Ajustes', active: tab === 'ajustes', onClick: () => goTab('ajustes') },
+            ]}
+            position="bottom"
+            theme="dark"
+            baseItemSize={50}
+            magnification={72}
+            panelHeight={68}
+            gap={10}
+            roundness={0.5}
+            bounce
+            autoHide={false}
+            tiles
+            showLabels
+            showIndicators
+            showBadges
+            accentColor="#818cf8"
+            badgeColor="#f43f5e"
+          />
+        </div>
       </div>
 
       {/* Toast */}
