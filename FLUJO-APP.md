@@ -2,54 +2,93 @@
 
 ## 1) Qué es esta app
 Es una **PWA offline-first** para controlar gastos personales desde el celular.
+
 - **Sin backend**: no hay servidor ni base de datos externa.
-- **Sin internet**: funciona offline.
-- **Persistencia**: todo se guarda en localStorage del navegador.
-- **Moneda**: Soles (S/).
+- **Sin login**: no usa cuentas ni contraseña.
+- **Acceso con biometría del dispositivo** (huella/rostro/PIN del sistema) como puerta de entrada local.
+- **Offline**: funciona sin internet.
+- **Persistencia**: todo se guarda en `localStorage` del navegador.
+- **Moneda**: Soles (`S/`).
 - **Idioma**: Español.
-- **UI**: mobile-first, modo oscuro.
+- **UI**: mobile-first, modo oscuro, estilo glass, con fondo animado.
 
 ---
 
-## 2) Estructura de pantallas (tabs)
+## 2) Pantalla de entrada (antes de entrar a la app)
 
-La app tiene 4 secciones en la navegación superior:
+Al abrir la app, **no entra directo**. Primero aparece una pantalla de acceso.
+
+### Qué muestra
+- Nombre de la app: “Control de Gastos”.
+- Botón principal de biometría.
+- Botón **“Instalar app”**.
+- Mensaje de estado/error si algo falla.
+
+### Flujo de biometría (local, sin login)
+- **Primera vez (no activada):** botón **“Activar biometría y entrar”**.
+  - La app registra una credencial local (WebAuthn / autenticador de plataforma).
+  - Si se activa correctamente, entra a la app.
+- **Siguientes veces (ya activada):** botón **“Entrar con biometría”**.
+  - Pide verificación biométrica del dispositivo para desbloquear.
+- **Sin login:** no se crea cuenta, no se pide correo, no se envían datos a un servidor.
+- **Respaldo:** existe la opción “Continuar sin biometría en este dispositivo” por compatibilidad.
+
+### Ejemplo
+1. Abres la app por primera vez.
+2. Tocas **“Activar biometría y entrar”**.
+3. El celular pide huella/rostro/PIN.
+4. Si valida, entras al Dashboard.
+
+---
+
+## 3) Instalación de la app (PWA)
+
+En la pantalla de entrada hay un botón **“Instalar app”**.
+
+- Si el navegador soporta el prompt de instalación (`beforeinstallprompt`), se muestra el instalador.
+- Si no está disponible, la app muestra una indicación para instalar desde el menú del navegador (“Agregar a pantalla de inicio” / “Instalar app”).
+
+---
+
+## 4) Estructura de navegación (tabs)
+
+La app tiene 5 secciones en el **Dock** inferior (componente React Bits `Dock`):
 
 1. **Inicio**
-2. **Metas**
-3. **Historial**
-4. **Ajustes**
+2. **Resumen**
+3. **Metas**
+4. **Historial**
+5. **Ajustes**
 
-La navegación se maneja por estado interno (	ab) en src/App.tsx (no depende de rutas para la vista principal).
+La navegación se maneja por estado interno (`tab`) en `src/App.tsx` (no por rutas para la vista principal).
 
 ---
 
-## 3) Datos que maneja (modelo)
+## 5) Datos que maneja (modelo)
 
-Definidos en src/types.ts.
+Definidos en `src/types.ts`.
 
-### Configuración (config)
-- saldoInicial: saldo real con el que empiezas (ej. 179.87).
-- 	opeAntojos: límite de antojos por quincena (ej. 30).
-- porcentajeAhorroDefault: porcentaje sugerido para ahorrar en ingresos (default 35).
-- deudaTotal: deuda total configurada.
+### Configuración (`config`)
+- `saldoInicial`: saldo real con el que empiezas (ej. `179.87`).
+- `topeAntojos`: límite de antojos por quincena (ej. `30`).
+- `porcentajeAhorroDefault`: porcentaje sugerido para ahorrar en ingresos (default `35`).
+- `deudaTotal`: deuda total configurada.
 
-### Metas (metas)
+### Metas (`metas`)
 Hay 2 metas por defecto:
-- Fondo de Emergencia (objetivo S/ 500)
-- Capital para Negocio (objetivo S/ 500)
+- Fondo de Emergencia (objetivo `S/ 500`)
+- Capital para Negocio (objetivo `S/ 500`)
 
 Cada meta guarda:
-- id
-- 
-ombre
-- objetivo
-- horrado
+- `id`
+- `nombre`
+- `objetivo`
+- `ahorrado`
 
-### Movimientos (movimientos)
+### Movimientos (`movimientos`)
 Cada movimiento puede ser:
-- **Ingreso**: monto, concepto, fecha, montoAhorrado, metaAsignada.
-- **Gasto**: monto, categoría, nota opcional, fecha.
+- **Ingreso**: `monto`, `concepto`, `fecha`, `montoAhorrado`, `metaAsignada`.
+- **Gasto**: `monto`, `categoria`, `nota` (opcional), `fecha`.
 
 Categorías de gasto:
 - Antojos
@@ -59,247 +98,282 @@ Categorías de gasto:
 
 ---
 
-## 4) Flujo principal (Inicio / Dashboard)
+## 6) Inicio (pantalla principal, simplificada)
 
-Al abrir la app (src/main.tsx + src/App.tsx):
-1. Se carga el estado desde localStorage (loadState() en src/storage.ts).
-2. Si no hay datos válidos, se usa ESTADO_INICIAL (src/types.ts).
-3. Se renderiza el dashboard con los totales calculados.
-
-### Cálculos automáticos (función computeTotals)
-- **Total ingresos** = suma de movimientos tipo ingreso.
-- **Total ahorro (separado de ingresos)** = suma de montoAhorrado de ingresos.
-- **Total gastos** = suma de movimientos tipo gasto.
-- **Saldo ahorrado** = suma de horrado de las metas.
-- **Saldo libre disponible** = saldoInicial + totalIngresos - totalAhorro - totalGastos.
-- **Deuda pagada** = suma de gastos con categoría Pago de Deuda.
-- **Deuda pendiente** = max(0, deudaTotal - deudaPagada).
-- **Antojos de quincena** = suma de gastos Antojos de los últimos 15 días.
+La pantalla principal está pensada para abrir rápido y **registrar gastos al instante**.
 
 ### Qué se muestra en Inicio
-- **Saldo Libre Disponible** (grande).
-- **Barra de tope para Antojos** (quincena):
+- **Saldo Libre Disponible** (tarjeta principal).
+- **Barra “Tope para antojos (quincena)”** con color según nivel:
   - Verde: <= 60% del tope.
   - Amarillo: > 60% y <= 100%.
-  - Rojo: > 100% (se pasó del tope).
-- **Tarjeta Saldo Ahorrado**.
-- **Tarjeta Pendiente de Deuda**.
-- Formularios rápidos de **+ Ingreso** y **- Gasto**.
+  - Rojo: > 100% (te pasaste).
+- Tarjetas pequeñas:
+  - **Saldo Ahorrado**
+  - **Pendiente de Deuda**
+- **Registro rápido** (formularios), con **Gasto primero** y luego Ingreso.
+
+### Ejemplo visual de lógica
+- Tope de antojos: `S/ 30`
+- Gastaste en antojos: `S/ 12` -> barra verde
+- Gastaste en antojos: `S/ 25` -> barra amarilla
+- Gastaste en antojos: `S/ 35` -> barra roja
 
 ---
 
-## 5) Flujo de registro de ingreso (+ Ingreso)
+## 7) Registro rápido de gasto (lo primero al entrar)
 
-Ubicación: sección Inicio.
+Ubicación: **Inicio** (primer formulario).
 
-### Entradas del usuario
-- Monto (S/)
-- Concepto (ej. "Quincena Cinestar")
-- Separar para ahorro (editable)
-- Meta de ahorro (Fondo de Emergencia / Capital para Negocio)
-
-### Comportamiento
-1. Al escribir el monto, la app calcula una sugerencia automática de ahorro:
-   - sugerido = monto * porcentajeAhorroDefault / 100 (por defecto 35%).
-2. Si el campo "Separar para ahorro" está vacío, se usa el sugerido.
-3. El usuario puede cambiar manualmente el monto a ahorrar.
-4. Se muestra una vista previa:
-   - cuánto se va a ahorro
-   - cuánto queda libre
-
-### Validaciones (guard clauses)
-- Monto debe ser número > 0.
-- Concepto obligatorio.
-- Ahorro debe estar entre 0 y el monto del ingreso.
-
-### Al guardar
-1. Se crea un movimiento 	ipo: "ingreso" con fecha ISO.
-2. Se agrega al historial (al inicio de la lista).
-3. Si hay ahorro > 0:
-   - se suma montoAhorrado a la meta seleccionada (metas[].ahorrado).
-4. Se guarda el estado en localStorage.
-5. Se muestra toast de éxito y vuelve/permanece en el flujo de Inicio.
-
-### Efecto en el saldo
-- El ahorro separado **no queda libre**: se descuenta del saldo disponible y se acumula en metas.
-- La parte no ahorrada queda como saldo disponible.
-
----
-
-## 6) Flujo de registro de gasto (- Gasto)
-
-Ubicación: sección Inicio.
-
-### Entradas del usuario
-- Monto (S/)
-- Categoría (botones grandes): Antojos / Gasolina / Pago de Deuda / Salidas/Otros
+### Campos
+- Monto (`S/`)
+- Categoría (botones): Antojos / Gasolina / Pago de Deuda / Salidas/Otros
 - Nota (opcional)
 
-### Validaciones
-- Monto debe ser número > 0.
-- Debe haber categoría seleccionada.
-
 ### Al guardar
-1. Se crea un movimiento 	ipo: "gasto" con categoría, nota y fecha.
-2. Se agrega al historial.
-3. Se guarda en localStorage.
-4. Se muestra toast de éxito.
+1. Valida que el monto sea > 0.
+2. Valida que haya categoría.
+3. Crea un movimiento tipo `gasto` con fecha.
+4. Lo guarda en el historial (arriba).
+5. Actualiza saldos y barras.
+6. Muestra toast de confirmación.
 
-### Regla especial: "Pago de Deuda"
-- Si la categoría es **Pago de Deuda**, ese gasto **se cuenta como deuda pagada**.
-- Esto reduce automáticamente la **deuda pendiente** mostrada en Dashboard/Metas.
-- (La deuda pendiente se calcula, no se descuenta "a mano" en un campo separado).
+### Regla especial: “Pago de Deuda”
+- Si la categoría es **Pago de Deuda**, ese gasto cuenta como **deuda pagada**.
+- La **deuda pendiente** baja automáticamente (se calcula con base en esos pagos).
+
+### Ejemplo
+- Registras `S/ 12.50` en **Antojos**, nota “gaseosa”.
+- Resultado: baja tu saldo libre, sube el total de gastos y la barra de antojos se actualiza.
 
 ---
 
-## 7) Flujo de Metas y Deuda
+## 8) Registro de ingreso (+ Ingreso)
+
+Ubicación: **Inicio** (segundo formulario).
+
+### Campos
+- Monto (`S/`)
+- Concepto (ej. “Quincena Cinestar”)
+- “Separar para ahorro (S/)” (editable)
+- Meta de ahorro (Fondo de Emergencia / Capital para Negocio)
+
+### Comportamiento automático
+- Calcula ahorro sugerido según `porcentajeAhorroDefault` (default 35%).
+- Si dejas el ahorro vacío, usa el sugerido.
+- Muestra vista previa de:
+  - cuánto se va a ahorro
+  - cuánto queda libre
+
+### Validaciones
+- Monto > 0.
+- Concepto obligatorio.
+- Ahorro entre 0 y el monto del ingreso.
+
+### Al guardar
+1. Crea movimiento tipo `ingreso`.
+2. Si hay ahorro > 0, suma ese ahorro a la meta seleccionada.
+3. Guarda en `localStorage`.
+4. Actualiza dashboard y metas.
+5. Muestra toast.
+
+### Ejemplo
+- Ingreso: `S/ 500`
+- Ahorro 35% sugerido: `S/ 175` (a Fondo de Emergencia)
+- Libre de ese ingreso: `S/ 325`
+
+---
+
+## 9) Resumen (gráficos y flujo)
+
+Ubicación: tab **Resumen** (Dock).
+
+Esta sección se separó del Inicio para que la pantalla principal no sea extensa.
+
+### Qué muestra
+1. **Flujo de gastos** (gráfico interactivo, `ActivityRibbon`)
+   - Muestra la evolución/acumulado de tus gastos en el tiempo.
+   - Si no hay gastos, muestra estado vacío.
+2. **Resumen visual** (tarjetas gráficas, `MagicBento`)
+   - **Gastos por categoría** (barras simples + leyenda)
+   - **Ingresos vs gastos** (comparación con barras + saldo libre)
+   - **Ahorro por meta** (progreso por meta)
+   - **Pago de deuda** (progreso pagado/pendiente)
+
+### Ejemplo
+- Gastos: Antojos `S/ 20`, Gasolina `S/ 30`, Salidas/Otros `S/ 10`.
+- El gráfico de categorías muestra cuál pesa más.
+- El flujo de gastos muestra cómo sube el acumulado con el tiempo.
+
+---
+
+## 10) Metas y Deuda
 
 Ubicación: tab **Metas**.
 
 ### Metas
-- Se muestran las 2 metas con barra de progreso:
-  - horrado / objetivo
-  - porcentaje
-- El usuario puede editar el **objetivo** de cada meta.
-- El horrado sube automáticamente cuando registras ingresos con ahorro asignado a esa meta.
+- Muestra progreso de cada meta (`ahorrado / objetivo`).
+- Permite editar el **objetivo** de cada meta.
+- El ahorro aumenta automáticamente cuando registras ingresos con ahorro asignado.
 
 ### Deuda
-- Se muestra:
+- Muestra:
   - Deuda total
   - Pendiente
   - Pagado
-  - Barra de progreso de pago
-- La deuda pendiente baja cuando registras gastos con categoría **Pago de Deuda**.
+  - Barra de progreso
+- La pendiente baja cuando registras gastos con categoría **Pago de Deuda**.
+
+### Ejemplo
+- Deuda total: `S/ 200`
+- Registras un gasto `S/ 50` como “Pago de Deuda”
+- Pendiente pasa a `S/ 150`
 
 ---
 
-## 8) Flujo de Historial
+## 11) Historial
 
 Ubicación: tab **Historial**.
 
 ### Qué muestra
 - Lista de movimientos (ingresos y gastos), más recientes primero.
-- Para cada movimiento:
+- Cada item muestra:
   - tipo (+ ingreso / - gasto)
   - concepto o categoría
   - fecha/hora
   - monto
-  - ahorro (si fue ingreso con ahorro)
-  - nota (si fue gasto con nota)
+  - ahorro (si aplica)
+  - nota (si aplica)
 - Botón **Eliminar** por movimiento.
 
-### Eliminar movimiento (con confirmación)
-1. El usuario pulsa "Eliminar".
-2. Se pide confirmación (window.confirm).
-3. Si confirma:
-   - se quita el movimiento del estado.
-   - si el movimiento eliminado era un **ingreso con ahorro asignado a una meta**, se revierte ese ahorro de la meta (sin bajar de 0).
-4. Se guarda el nuevo estado en localStorage.
-5. Se muestra toast informativo.
+La lista usa el componente React Bits `AnimatedList` para animación/fluidez.
 
-Esto mantiene la consistencia entre historial y metas.
+### Eliminar movimiento
+1. Tocas **Eliminar**.
+2. Confirmas.
+3. Se quita del historial.
+4. Si era un ingreso con ahorro asignado a una meta, ese ahorro se revierte en la meta (sin bajar de 0).
+5. Se guarda el nuevo estado.
 
 ---
 
-## 9) Flujo de Ajustes
+## 12) Ajustes
 
 Ubicación: tab **Ajustes**.
 
 ### Configurar valores reales
-El usuario puede guardar:
-- Saldo inicial actual (ej. 179.87)
-- Tope de antojos por quincena (ej. 30)
+Puedes guardar:
+- Saldo inicial actual (ej. `179.87`)
+- Tope de antojos por quincena (ej. `30`)
 - Deuda total pendiente
 
 Al guardar:
-- se validan números
-- se actualiza config
-- se persiste en localStorage
-- se muestra toast
+- valida números
+- actualiza configuración
+- guarda en `localStorage`
+- muestra confirmación
 
 ### Exportar datos
-- Botón **Exportar JSON**.
-- Genera un archivo .json con el estado completo (backup).
-- Descarga el archivo al dispositivo.
+- Botón **Exportar JSON**: descarga un backup del estado completo.
 
 ### Resetear todo
-- Botón **Resetear todo** con confirmación.
-- Borra el estado guardado (localStorage) y vuelve a ESTADO_INICIAL.
-- Limpia campos de ajustes en pantalla.
+- Botón **Resetear todo** (con confirmación): borra datos y vuelve al estado inicial.
 
 ---
 
-## 10) Persistencia (offline-first)
+## 13) Cálculos automáticos (cómo se obtiene todo)
 
-Implementada en src/storage.ts.
+Lógica en `src/App.tsx` (`computeTotals`).
 
-- Clave de almacenamiento: gastos-pwa-state-v1
-- loadState():
-  - lee localStorage
-  - parsea JSON
-  - valida estructura mínima
-  - si falla, devuelve estado inicial (fallback seguro)
-- saveState():
-  - guarda el estado completo en JSON
-  - si falla, la app sigue funcionando en memoria
-- esetState():
-  - elimina la clave y devuelve estado inicial
-
-La app guarda automáticamente cada vez que cambia el estado (useEffect en App.tsx).
+- **Total ingresos** = suma de movimientos tipo ingreso.
+- **Total ahorro (separado de ingresos)** = suma de `montoAhorrado` en ingresos.
+- **Total gastos** = suma de movimientos tipo gasto.
+- **Saldo ahorrado** = suma de `ahorrado` de todas las metas.
+- **Saldo libre disponible** = `saldoInicial + totalIngresos - totalAhorro - totalGastos`.
+- **Deuda pagada** = suma de gastos con categoría `Pago de Deuda`.
+- **Deuda pendiente** = `max(0, deudaTotal - deudaPagada)`.
+- **Antojos de quincena** = gastos `Antojos` de los últimos 15 días.
 
 ---
 
-## 11) PWA (instalable/offline)
+## 14) Persistencia (offline-first)
 
-### Manifest (public/manifest.json)
-Define:
-- nombre, nombre corto
-- colores/tema oscuro
-- display: standalone
-- íconos
+Implementada en `src/storage.ts`.
 
-### Service Worker (public/sw.js)
-- Cachea recursos base (HTML, manifest, íconos).
-- Estrategia simple: intenta cache primero y luego red.
-- Permite abrir la app con experiencia offline.
+- Clave: `gastos-pwa-state-v1`
+- `loadState()`: lee, parsea y valida; si falla, usa estado inicial.
+- `saveState()`: guarda el estado completo en JSON.
+- `resetState()`: borra y vuelve al estado inicial.
 
-### Registro del SW (src/main.tsx)
-- Al cargar la página, registra /sw.js si el navegador soporta Service Worker.
+La app guarda automáticamente cuando cambia el estado (`useEffect` en `src/App.tsx`).
 
 ---
 
-## 12) Flujo técnico resumido (de punta a punta)
+## 15) PWA (instalable/offline)
+
+### Manifest (`public/manifest.json`)
+- Nombre, nombre corto, colores
+- `display: standalone`
+- Íconos SVG
+
+### Service Worker (`public/sw.js`)
+- Cache de recursos base (app shell)
+- Estrategia segura (network-first para navegación, cache fallback)
+- Limpieza de caches viejos
+
+### Registro del SW (`src/main.tsx`)
+- Se registra **solo en producción**.
+- En desarrollo se desregistra/limpia para evitar problemas con Vite.
+
+---
+
+## 16) UI / Componentes y experiencia
+
+- **Dock (React Bits):** navegación inferior (Inicio, Resumen, Metas, Historial, Ajustes).
+- **ActivityRibbon (React Bits):** gráfico de flujo de gastos (Resumen).
+- **MagicBento (React Bits):** tarjetas visuales con gráficos simples (Resumen).
+- **AnimatedList (React Bits):** lista animada del historial.
+- **SwipeToast (React Bits):** notificaciones/toasts.
+- **Fondo Tranquiluxe (uvcanvas, adaptado localmente):** fondo animado con paleta negro intenso + rojo vino + dorado.
+- **Glass UI:** tarjetas semitransparentes para que el fondo se vea sin perder legibilidad.
+
+---
+
+## 17) Flujo técnico resumido (de punta a punta)
 
 1. Usuario abre la app.
-2. main.tsx monta React y registra el Service Worker.
-3. App.tsx carga estado desde localStorage.
-4. Usuario registra ingreso/gasto o cambia ajustes/metas.
-5. App.tsx valida entrada (guard clauses).
-6. Se actualiza el estado de forma inmutable (setState(prev => ...)).
-7. useEffect detecta cambios y guarda en localStorage.
-8. La UI se recalcula con computeTotals() y se re-renderiza.
-9. El usuario ve saldos, barras y listas actualizadas al instante.
+2. Se muestra la pantalla de acceso (biometría / instalar app).
+3. Usuario activa o valida biometría y entra.
+4. `App.tsx` carga estado desde `localStorage`.
+5. Usuario registra gasto/ingreso, edita metas o ajustes.
+6. Se validan datos (guard clauses).
+7. Se actualiza estado de forma inmutable.
+8. `useEffect` guarda en `localStorage`.
+9. `computeTotals()` recalcula saldos/progresos.
+10. La UI se actualiza al instante.
 
 ---
 
-## 13) Casos borde contemplados
+## 18) Casos borde contemplados
 
-- Monto inválido (vacío, NaN, <= 0) => muestra error y no guarda.
+- Monto inválido (vacío, NaN, <= 0) => no guarda.
 - Ahorro mayor al monto del ingreso => bloqueado.
 - Concepto vacío en ingreso => bloqueado.
-- localStorage corrupto o inválido => vuelve a estado inicial.
-- Sin movimientos => historial muestra estado vacío.
-- Deuda pagada mayor que deuda total => pendiente se limita a 0.
-- Tope de antojos en 0 => no rompe la barra (muestra 0% / mensaje).
+- `localStorage` corrupto o inválido => vuelve a estado inicial.
+- Sin movimientos => estados vacíos en historial/resumen.
+- Deuda pagada mayor que total => pendiente se limita a 0.
+- Tope de antojos en 0 => la barra no se rompe.
+- Sin soporte biométrico / error WebAuthn => muestra mensaje (y hay opción de respaldo).
 
 ---
 
-## 14) Qué haría un usuario típico (ejemplo)
+## 19) Ejemplo de uso típico
 
-1. En **Ajustes** pone saldo inicial S/ 179.87 y tope de antojos S/ 30.
-2. En **Inicio** registra ingreso "Quincena" por S/ 500 y separa 35% a Fondo de Emergencia.
-3. La app guarda S/ 175 en ahorro y deja S/ 325 como parte libre de ese ingreso.
-4. Registra un gasto S/ 12 en Antojos.
-5. La barra de antojos cambia según cuánto del tope ya usó.
-6. Si paga deuda, registra gasto en Pago de Deuda y la deuda pendiente baja.
-7. Cierra la app, la vuelve a abrir: todo sigue ahí (localStorage + PWA).
+1. Abres la app y entras con biometría.
+2. En **Ajustes** configuras saldo inicial `S/ 179.87`, tope `S/ 30` y deuda total.
+3. En **Inicio** registras un gasto rápido: `S/ 12.50` (Antojos).
+4. Registras un ingreso `S/ 500` y separas `35%` a Fondo de Emergencia.
+5. Vas a **Resumen** para ver gráficos (categorías, balance, metas, deuda y flujo).
+6. Vas a **Metas** para revisar progreso.
+7. Vas a **Historial** para revisar/eliminar movimientos.
+8. Cierras y vuelves a abrir: todo sigue guardado offline.
