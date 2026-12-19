@@ -7,6 +7,7 @@ import AnimatedList from './components/AnimatedList';
 import Tranquiluxe from './components/Tranquiluxe';
 import SwipeToast from './components/SwipeToast';
 import MagicBento from './components/MagicBento';
+import { parsePlinYapeText } from './usePlinYapePrefill';
 import { AppState, CategoriaGasto, ESTADO_INICIAL, MetaId, Movimiento } from './types';
 import { exportState, loadState, resetState, saveState } from './storage';
 import { clamp, formatDate, formatSoles, todayISO, uid } from './utils';
@@ -197,11 +198,14 @@ export default function App() {
   const [ingresoConcepto, setIngresoConcepto] = useState('');
   const [ingresoAhorro, setIngresoAhorro] = useState<string>('');
   const [ingresoMeta, setIngresoMeta] = useState<MetaId>('fondo-emergencia');
-  const [ingresoTouched, setIngresoTouched] = useState(false);
 
   const [gastoMonto, setGastoMonto] = useState('');
   const [gastoCategoria, setGastoCategoria] = useState<CategoriaGasto>('Antojos');
   const [gastoNota, setGastoNota] = useState('');
+  const [yapeOpen, setYapeOpen] = useState(false);
+  const [yapeText, setYapeText] = useState('');
+  const [yapeMonto, setYapeMonto] = useState('');
+  const [yapeNota, setYapeNota] = useState('');
 
   // Ajustes
   const [ajusteSaldoInicial, setAjusteSaldoInicial] = useState('');
@@ -232,7 +236,7 @@ export default function App() {
   }
 
   function addIngreso() {
-    setIngresoTouched(true);
+    
     const monto = Number(ingresoMonto);
     const concepto = ingresoConcepto.trim();
     const ahorro = Number.isFinite(Number(ahorroEfectivo)) ? Number(ahorroEfectivo) : 0;
@@ -271,9 +275,8 @@ export default function App() {
     setIngresoConcepto('');
     setIngresoAhorro('');
     setIngresoMeta('fondo-emergencia');
-    setIngresoTouched(false);
+    
     showToast('success', 'Ingreso registrado.');
-    goTab('dashboard');
   }
 
   function addGasto() {
@@ -525,7 +528,103 @@ export default function App() {
               <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
                 <h2 className="mb-3 text-lg font-semibold text-white">- Registrar Gasto</h2>
                 <div className="space-y-3">
-                  <label className="block">
+                                    <div>
+                    <span className="mb-1 block text-xs text-slate-400">Rápidos</span>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { label: 'S/ 10 Gasolina', monto: '10', categoria: 'Gasolina' as CategoriaGasto },
+                        { label: 'S/ 5 Antojos', monto: '5', categoria: 'Antojos' as CategoriaGasto },
+                        { label: 'S/ 20 Gasolina', monto: '20', categoria: 'Gasolina' as CategoriaGasto },
+                      ].map((q) => (
+                        <button
+                          key={q.label}
+                          type="button"
+                          onClick={() => { setGastoMonto(q.monto); setGastoCategoria(q.categoria); }}
+                          className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] text-slate-200 ring-1 ring-white/10 hover:bg-white/15"
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setYapeOpen((v) => !v);
+                          setYapeText('');
+                          setYapeMonto('');
+                          setYapeNota('');
+                        }}
+                        className="rounded-lg bg-indigo-500/15 px-2.5 py-1.5 text-[11px] text-indigo-200 ring-1 ring-indigo-400/20 hover:bg-indigo-500/25"
+                      >
+                        {yapeOpen ? 'Cerrar Yape/Plin' : 'Pegar Yape/Plin'}
+                      </button>
+                    </div>
+
+                    {yapeOpen && (
+                      <div className="mt-2 rounded-xl bg-slate-950/35 p-3 ring-1 ring-white/10 space-y-2">
+                        <p className="text-[11px] text-slate-300">Pega el texto de Yape/Plin. Revisa el preview y confirma antes de aplicar.</p>
+                        <textarea
+                          value={yapeText}
+                          onChange={(e) => {
+                            const t = e.target.value;
+                            setYapeText(t);
+                            const p = parsePlinYapeText(t);
+                            setYapeMonto(p?.monto ? String(p.monto) : '');
+                            setYapeNota(p?.nota ?? '');
+                          }}
+                          placeholder={"Ej.\nYape\nPagaste S/ 12.50\n19/12/2026 10:45 pm"}
+                          className="w-full min-h-[72px] rounded-lg bg-slate-950/40 px-3 py-2 text-xs text-white placeholder:text-slate-500 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block">
+                            <span className="mb-1 block text-[11px] text-slate-400">Monto detectado (S/)</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={yapeMonto}
+                              onChange={(e) => setYapeMonto(e.target.value)}
+                              className="w-full rounded-lg bg-slate-950/40 px-2 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="mb-1 block text-[11px] text-slate-400">Nota detectada</span>
+                            <input
+                              type="text"
+                              value={yapeNota}
+                              onChange={(e) => setYapeNota(e.target.value)}
+                              className="w-full rounded-lg bg-slate-950/40 px-2 py-1.5 text-xs text-white ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                            />
+                          </label>
+                        </div>
+                        {gastoNota.trim() && yapeNota.trim() && gastoNota.trim() !== yapeNota.trim() && (
+                          <p className="text-[11px] text-amber-300">Ya hay una nota escrita. Al aplicar, se reemplazará por la nota del preview (puedes editarla antes).</p>
+                        )}
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (yapeMonto.trim()) setGastoMonto(yapeMonto);
+                              if (yapeNota.trim()) setGastoNota(yapeNota);
+                              setYapeOpen(false);
+                              showToast('info', 'Datos sugeridos aplicados. Revisa y confirma antes de guardar.');
+                            }}
+                            className="rounded-lg bg-indigo-500 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-indigo-400"
+                          >
+                            Aplicar al formulario
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setYapeOpen(false); setYapeText(''); setYapeMonto(''); setYapeNota(''); }}
+                            className="rounded-lg bg-white/10 px-3 py-1.5 text-[11px] text-slate-200 ring-1 ring-white/10 hover:bg-white/15"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+<label className="block">
                     <span className="mb-1 block text-xs text-slate-400">Monto (S/)</span>
                     <input
                       type="number"
@@ -575,6 +674,71 @@ export default function App() {
                     className="w-full rounded-xl bg-rose-600 px-4 py-2.5 font-semibold text-white hover:bg-rose-500 active:scale-[0.99]"
                   >
                     Guardar gasto
+                  </button>
+                </div>
+              </div>
+
+              {/* Ingreso */}
+              <div id="registro-ingreso" className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
+                <h2 className="mb-3 text-lg font-semibold text-white">+ Registrar Ingreso</h2>
+                <div className="space-y-3">
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Monto (S/)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={ingresoMonto}
+                      onChange={(e) => setIngresoMonto(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                      placeholder="Ej. 150"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Concepto</span>
+                    <input
+                      type="text"
+                      value={ingresoConcepto}
+                      onChange={(e) => setIngresoConcepto(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                      placeholder="Ej. Quincena Cinestar"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">
+                      Separar para ahorro (sugerido {state.config.porcentajeAhorroDefault}%: {formatSoles(ahorroSugerido)})
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={ingresoAhorro}
+                      onChange={(e) => setIngresoAhorro(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                      placeholder={ahorroSugerido.toFixed(2)}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Meta de ahorro</span>
+                    <select
+                      value={ingresoMeta}
+                      onChange={(e) => setIngresoMeta(e.target.value as MetaId)}
+                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
+                    >
+                      {state.metas.map((m) => (
+                        <option key={m.id} value={m.id}>{m.nombre}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="rounded-xl bg-slate-950/30 p-2 text-xs text-slate-300 ring-1 ring-white/10">
+                    Se guardará: <span className="text-emerald-400">{formatSoles(Math.max(0, (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> a ahorro y{' '}
+                    <span className="text-white">{formatSoles(Math.max(0, (Number.isFinite(ingresoMontoNum) ? ingresoMontoNum : 0) - (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> libre.
+                  </div>
+                  <button
+                    onClick={addIngreso}
+                    className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-500 active:scale-[0.99]"
+                  >
+                    Guardar ingreso
                   </button>
                 </div>
               </div>
@@ -642,6 +806,7 @@ export default function App() {
                 </div>
               </div>
             </section>
+
           </main>
         )}
 
@@ -720,72 +885,7 @@ export default function App() {
                 />
               )}
 
-              {/* Ingreso */}
-              <div className="rounded-2xl bg-slate-900/45 backdrop-blur-[6px] p-4 ring-1 ring-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
-                <h2 className="mb-3 text-lg font-semibold text-white">+ Registrar Ingreso</h2>
-                <div className="space-y-3">
-                  <label className="block">
-                    <span className="mb-1 block text-xs text-slate-400">Monto (S/)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={ingresoMonto}
-                      onChange={(e) => { setIngresoMonto(e.target.value); if (!ingresoTouched) setIngresoTouched(true); }}
-                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
-                      placeholder="Ej. 150"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-xs text-slate-400">Concepto</span>
-                    <input
-                      type="text"
-                      value={ingresoConcepto}
-                      onChange={(e) => setIngresoConcepto(e.target.value)}
-                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
-                      placeholder="Ej. Quincena Cinestar"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-xs text-slate-400">
-                      Separar para ahorro (sugerido {state.config.porcentajeAhorroDefault}%: {formatSoles(ahorroSugerido)})
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={ingresoAhorro}
-                      onChange={(e) => setIngresoAhorro(e.target.value)}
-                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
-                      placeholder={ahorroSugerido.toFixed(2)}
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-xs text-slate-400">Meta de ahorro</span>
-                    <select
-                      value={ingresoMeta}
-                      onChange={(e) => setIngresoMeta(e.target.value as MetaId)}
-                      className="w-full rounded-xl bg-slate-950/35 px-3 py-2 text-white placeholder:text-slate-400 ring-1 ring-white/10 outline-none focus:ring-indigo-400/70"
-                    >
-                      {state.metas.map((m) => (
-                        <option key={m.id} value={m.id}>{m.nombre}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="rounded-xl bg-slate-950/30 p-2 text-xs text-slate-300 ring-1 ring-white/10">
-                    Se guardará: <span className="text-emerald-400">{formatSoles(Math.max(0, (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> a ahorro y{' '}
-                    <span className="text-white">{formatSoles(Math.max(0, (Number.isFinite(ingresoMontoNum) ? ingresoMontoNum : 0) - (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> libre.
-                  </div>
-                  <button
-                    onClick={addIngreso}
-                    className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-500 active:scale-[0.99]"
-                  >
-                    Guardar ingreso
-                  </button>
-                </div>
-              </div>
-
-                          </section>
+            </section>
           </main>
         )}
 

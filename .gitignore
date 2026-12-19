@@ -38,3 +38,12 @@ playwright/.cache/
 # Stale compiled JS in src (use TS/TSX sources)
 src/**/*.js
 
+
+# Debug artifacts
+_dbg*.png
+_dbg*.mjs
+
+
+# Temp scripts
+_c*.cjs
+
