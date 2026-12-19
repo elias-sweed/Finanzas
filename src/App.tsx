@@ -101,6 +101,7 @@ export default function App() {
   const [bioReady, setBioReady] = useState<boolean>(() => !!localStorage.getItem('gastos_bio_cred_v1'));
   const [showSplash, setShowSplash] = useState(() => { try { return localStorage.getItem('gastos_bio_test_skip') !== '1'; } catch { return true; } });
   const [splashLoaded, setSplashLoaded] = useState(false);
+  const [splashLeaving, setSplashLeaving] = useState(false);
   const splashTimerRef = useRef<number | null>(null);
   const splashStartedRef = useRef(false);
 
@@ -108,8 +109,11 @@ export default function App() {
     setSplashLoaded(true);
     if (splashStartedRef.current) return;
     splashStartedRef.current = true;
-    // Duración uniforme en todos los dispositivos: 5s.
-    splashTimerRef.current = window.setTimeout(() => setShowSplash(false), 5000);
+    // Duración uniforme en todos los dispositivos: 3s + salida suave estilo iOS.
+    splashTimerRef.current = window.setTimeout(() => {
+      setSplashLeaving(true);
+      window.setTimeout(() => setShowSplash(false), 650);
+    }, 3000);
   };
 
   useEffect(() => {
@@ -447,7 +451,7 @@ export default function App() {
     return (
       <div className="min-h-screen text-slate-100 relative overflow-x-hidden">
       {showSplash && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#12090d]" aria-label="Cargando">
+        <div className={`fixed inset-0 z-[120] flex items-center justify-center bg-[#12090d] splash-overlay ${splashLeaving ? 'splash-leaving' : ''}`} aria-label="Cargando">
           <div className={`splash-construct relative flex items-center justify-center px-8 ${splashLoaded ? 'splash-play' : ''}`}>
             <div className="splash-glow absolute h-[min(86vw,390px)] w-[min(86vw,390px)] rounded-full" />
             <div className="splash-ring absolute h-[min(78vw,350px)] w-[min(78vw,350px)] rounded-[2rem]" />
@@ -518,7 +522,7 @@ export default function App() {
   return (
     <div className="min-h-screen text-slate-100 relative overflow-x-hidden">
       {showSplash && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#12090d]" aria-label="Cargando">
+        <div className={`fixed inset-0 z-[120] flex items-center justify-center bg-[#12090d] splash-overlay ${splashLeaving ? 'splash-leaving' : ''}`} aria-label="Cargando">
           <div className={`splash-construct relative flex items-center justify-center px-8 ${splashLoaded ? 'splash-play' : ''}`}>
             <div className="splash-glow absolute h-[min(86vw,390px)] w-[min(86vw,390px)] rounded-full" />
             <div className="splash-ring absolute h-[min(78vw,350px)] w-[min(78vw,350px)] rounded-[2rem]" />
