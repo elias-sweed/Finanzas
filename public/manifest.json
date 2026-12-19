@@ -1,0 +1,25 @@
+{
+  "name": "Control de Gastos Personales",
+  "short_name": "Gastos PWA",
+  "description": "Aplicación PWA offline-first para control de gastos personales",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#1a1a2e",
+  "background_color": "#1a1a2e",
+  "display_standalone": true,
+  "display_fullscreen": false,
+  "display_minimalui": false,
+  "icons": [
+    {
+      "src": "/icons/192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

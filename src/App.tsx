@@ -1,0 +1,684 @@
+﻿import { useEffect, useMemo, useState } from 'react';
+import './index.css';
+import { AppState, CategoriaGasto, ESTADO_INICIAL, MetaId, Movimiento } from './types';
+import { exportState, loadState, resetState, saveState } from './storage';
+import { clamp, formatDate, formatSoles, todayISO, uid } from './utils';
+
+type Tab = 'dashboard' | 'metas' | 'historial' | 'ajustes';
+
+type Toast = { id: string; type: 'success' | 'error' | 'info'; message: string } | null;
+
+const CATEGORIAS: CategoriaGasto[] = ['Antojos', 'Gasolina', 'Pago de Deuda', 'Salidas/Otros'];
+
+function computeTotals(state: AppState) {
+  const ingresos = state.movimientos.filter((m) => m.tipo === 'ingreso');
+  const gastos = state.movimientos.filter((m) => m.tipo === 'gasto');
+
+  const totalIngresos = ingresos.reduce((sum, m) => sum + m.monto, 0);
+  const totalAhorro = ingresos.reduce((sum, m) => sum + (m.montoAhorrado ?? 0), 0);
+  const totalGastos = gastos.reduce((sum, m) => sum + m.monto, 0);
+
+  // Deuda pagada = suma de gastos categoría Pago de Deuda
+  const deudaPagada = gastos
+    .filter((m) => m.categoria === 'Pago de Deuda')
+    .reduce((sum, m) => sum + m.monto, 0);
+
+  const saldoAhorrado = state.metas.reduce((sum, m) => sum + m.ahorrado, 0);
+  const saldoDisponible = state.config.saldoInicial + totalIngresos - totalAhorro - totalGastos;
+  const deudaPendiente = Math.max(0, state.config.deudaTotal - deudaPagada);
+
+  // Antojos en la quincena actual (simple: últimos 15 días)
+  const now = new Date();
+  const quinceDiasAtras = new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000);
+  const antojosQuincena = gastos
+    .filter((m) => m.categoria === 'Antojos')
+    .filter((m) => {
+      const d = new Date(m.fecha);
+      return !Number.isNaN(d.getTime()) && d >= quinceDiasAtras;
+    })
+    .reduce((sum, m) => sum + m.monto, 0);
+
+  return {
+    totalIngresos,
+    totalAhorro,
+    totalGastos,
+    saldoDisponible,
+    saldoAhorrado,
+    deudaPendiente,
+    deudaPagada,
+    antojosQuincena,
+  };
+}
+
+export default function App() {
+  const [state, setState] = useState<AppState>(() => loadState());
+  const [tab, setTab] = useState<Tab>('dashboard');
+  const [toast, setToast] = useState<Toast>(null);
+
+  // Formularios
+  const [ingresoMonto, setIngresoMonto] = useState('');
+  const [ingresoConcepto, setIngresoConcepto] = useState('');
+  const [ingresoAhorro, setIngresoAhorro] = useState<string>('');
+  const [ingresoMeta, setIngresoMeta] = useState<MetaId>('fondo-emergencia');
+  const [ingresoTouched, setIngresoTouched] = useState(false);
+
+  const [gastoMonto, setGastoMonto] = useState('');
+  const [gastoCategoria, setGastoCategoria] = useState<CategoriaGasto>('Antojos');
+  const [gastoNota, setGastoNota] = useState('');
+
+  // Ajustes
+  const [ajusteSaldoInicial, setAjusteSaldoInicial] = useState('');
+  const [ajusteTopeAntojos, setAjusteTopeAntojos] = useState('');
+  const [ajusteDeudaTotal, setAjusteDeudaTotal] = useState('');
+
+  useEffect(() => {
+    saveState(state);
+  }, [state]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const totals = useMemo(() => computeTotals(state), [state]);
+
+  // Sugerencia de ahorro por defecto (35%) cuando se escribe monto de ingreso
+  const ingresoMontoNum = Number(ingresoMonto);
+  const ahorroSugerido = Number.isFinite(ingresoMontoNum) && ingresoMontoNum > 0
+    ? (ingresoMontoNum * state.config.porcentajeAhorroDefault) / 100
+    : 0;
+  const ahorroEfectivo = ingresoAhorro.trim() === '' ? ahorroSugerido : Number(ingresoAhorro);
+
+  function showToast(type: 'success' | 'error' | 'info', message: string) {
+    setToast({ id: uid(), type, message });
+  }
+
+  function addIngreso() {
+    setIngresoTouched(true);
+    const monto = Number(ingresoMonto);
+    const concepto = ingresoConcepto.trim();
+    const ahorro = Number.isFinite(Number(ahorroEfectivo)) ? Number(ahorroEfectivo) : 0;
+
+    if (!Number.isFinite(monto) || monto <= 0) {
+      showToast('error', 'Ingresa un monto válido mayor a 0.');
+      return;
+    }
+    if (!concepto) {
+      showToast('error', 'Escribe un concepto para el ingreso.');
+      return;
+    }
+    if (ahorro < 0 || ahorro > monto) {
+      showToast('error', 'El ahorro debe ser entre 0 y el monto del ingreso.');
+      return;
+    }
+
+    const movimiento: Movimiento = {
+      id: uid(),
+      tipo: 'ingreso',
+      monto,
+      concepto,
+      fecha: todayISO(),
+      montoAhorrado: ahorro,
+      metaAsignada: ahorro > 0 ? ingresoMeta : undefined,
+    };
+
+    setState((prev) => {
+      const metas = prev.metas.map((m) =>
+        m.id === ingresoMeta ? { ...m, ahorrado: m.ahorrado + ahorro } : m
+      );
+      return { ...prev, metas, movimientos: [movimiento, ...prev.movimientos] };
+    });
+
+    setIngresoMonto('');
+    setIngresoConcepto('');
+    setIngresoAhorro('');
+    setIngresoMeta('fondo-emergencia');
+    setIngresoTouched(false);
+    showToast('success', 'Ingreso registrado.');
+    setTab('dashboard');
+  }
+
+  function addGasto() {
+    const monto = Number(gastoMonto);
+    if (!Number.isFinite(monto) || monto <= 0) {
+      showToast('error', 'Ingresa un monto válido mayor a 0.');
+      return;
+    }
+    if (!gastoCategoria) {
+      showToast('error', 'Selecciona una categoría.');
+      return;
+    }
+
+    const movimiento: Movimiento = {
+      id: uid(),
+      tipo: 'gasto',
+      monto,
+      concepto: gastoCategoria,
+      categoria: gastoCategoria,
+      nota: gastoNota.trim() || undefined,
+      fecha: todayISO(),
+    };
+
+    setState((prev) => ({ ...prev, movimientos: [movimiento, ...prev.movimientos] }));
+    setGastoMonto('');
+    setGastoNota('');
+    setGastoCategoria('Antojos');
+    showToast('success', 'Gasto registrado.');
+    setTab('dashboard');
+  }
+
+  function deleteMovimiento(id: string) {
+    const target = state.movimientos.find((m) => m.id === id);
+    if (!target) return;
+
+    // Confirmación simple
+    const ok = window.confirm('¿Eliminar este movimiento? Esta acción no se puede deshacer.');
+    if (!ok) return;
+
+    setState((prev) => {
+      let metas = prev.metas;
+      // Si era ingreso con ahorro, revertir el ahorro de la meta
+      if (target.tipo === 'ingreso' && target.montoAhorrado && target.metaAsignada) {
+        metas = prev.metas.map((m) =>
+          m.id === target.metaAsignada
+            ? { ...m, ahorrado: Math.max(0, m.ahorrado - (target.montoAhorrado ?? 0)) }
+            : m
+        );
+      }
+      return { ...prev, metas, movimientos: prev.movimientos.filter((m) => m.id !== id) };
+    });
+    showToast('info', 'Movimiento eliminado.');
+  }
+
+  function updateMetaObjetivo(id: MetaId, objetivo: number) {
+    if (!Number.isFinite(objetivo) || objetivo <= 0) return;
+    setState((prev) => ({
+      ...prev,
+      metas: prev.metas.map((m) => (m.id === id ? { ...m, objetivo } : m)),
+    }));
+  }
+
+  function applyAjustes() {
+    const saldoInicial = ajusteSaldoInicial.trim() === '' ? state.config.saldoInicial : Number(ajusteSaldoInicial);
+    const topeAntojos = ajusteTopeAntojos.trim() === '' ? state.config.topeAntojos : Number(ajusteTopeAntojos);
+    const deudaTotal = ajusteDeudaTotal.trim() === '' ? state.config.deudaTotal : Number(ajusteDeudaTotal);
+
+    if (!Number.isFinite(saldoInicial) || !Number.isFinite(topeAntojos) || !Number.isFinite(deudaTotal)) {
+      showToast('error', 'Revisa los valores de ajustes.');
+      return;
+    }
+    if (topeAntojos < 0 || deudaTotal < 0) {
+      showToast('error', 'El tope y la deuda no pueden ser negativos.');
+      return;
+    }
+
+    setState((prev) => ({
+      ...prev,
+      config: {
+        ...prev.config,
+        saldoInicial,
+        topeAntojos,
+        deudaTotal,
+      },
+    }));
+    showToast('success', 'Ajustes guardados.');
+  }
+
+  function handleReset() {
+    const ok = window.confirm('¿Seguro que quieres borrar todos los datos? Esto no se puede deshacer.');
+    if (!ok) return;
+    const fresh = resetState();
+    setState(fresh);
+    setAjusteSaldoInicial('');
+    setAjusteTopeAntojos('');
+    setAjusteDeudaTotal('');
+    showToast('info', 'Datos reiniciados.');
+    setTab('dashboard');
+  }
+
+  function handleExport() {
+    const data = exportState(state);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gastos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('success', 'Datos exportados.');
+  }
+
+  const tope = state.config.topeAntojos;
+  const porcentajeAntojos = tope > 0 ? clamp((totals.antojosQuincena / tope) * 100, 0, 100) : 0;
+  const colorBarra =
+    totals.antojosQuincena <= tope * 0.6 ? 'bg-emerald-500' :
+    totals.antojosQuincena <= tope ? 'bg-amber-400' : 'bg-rose-500';
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <div className="mx-auto max-w-3xl px-4 pb-28 pt-5">
+        <header className="mb-5 flex items-center justify-between">
+          <div>
+            <p className="text-xs uppercase tracking-widest text-slate-400">PWA Offline</p>
+            <h1 className="text-2xl font-bold text-white">Control de Gastos</h1>
+            <p className="text-sm text-slate-400">Todo en soles (S/) - Guardado en tu celular</p>
+          </div>
+          <div className="rounded-xl bg-slate-900 px-3 py-2 text-right ring-1 ring-slate-800">
+            <p className="text-[10px] uppercase tracking-wider text-slate-400">Saldo libre</p>
+            <p className={`text-lg font-bold ${totals.saldoDisponible >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {formatSoles(totals.saldoDisponible)}
+            </p>
+          </div>
+        </header>
+
+        {/* Tabs */}
+        <nav className="mb-5 grid grid-cols-4 gap-2 rounded-2xl bg-slate-900 p-1 ring-1 ring-slate-800">
+          {([
+            { id: 'dashboard', label: 'Inicio' },
+            { id: 'metas', label: 'Metas' },
+            { id: 'historial', label: 'Historial' },
+            { id: 'ajustes', label: 'Ajustes' },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`rounded-xl px-2 py-2 text-sm font-medium transition ${
+                tab === t.id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        {tab === 'dashboard' && (
+          <main className="space-y-4">
+            {/* Saldo principal */}
+            <section className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 p-5 ring-1 ring-slate-700">
+              <p className="text-sm text-slate-300">Saldo Libre Disponible</p>
+              <p className={`mt-1 text-4xl font-extrabold ${totals.saldoDisponible >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {formatSoles(totals.saldoDisponible)}
+              </p>
+              <p className="mt-2 text-xs text-slate-400">
+                Ingresos {formatSoles(totals.totalIngresos)} - Ahorro {formatSoles(totals.totalAhorro)} - Gastos {formatSoles(totals.totalGastos)} + Saldo inicial {formatSoles(state.config.saldoInicial)}
+              </p>
+            </section>
+
+            {/* Barra de tope antojos */}
+            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <div className="mb-2 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-200">Tope para Antojos (quincena)</p>
+                  <p className="text-xs text-slate-400">
+                    Usado: {formatSoles(totals.antojosQuincena)} / {formatSoles(tope)}
+                  </p>
+                </div>
+                <p className={`text-sm font-semibold ${totals.antojosQuincena > tope ? 'text-rose-400' : totals.antojosQuincena > tope * 0.6 ? 'text-amber-300' : 'text-emerald-400'}`}>
+                  {tope > 0 ? Math.round((totals.antojosQuincena / tope) * 100) : 0}%
+                </p>
+              </div>
+              <div className="h-3 w-full overflow-hidden rounded-full bg-slate-800">
+                <div className={`h-full ${colorBarra} transition-all duration-500`} style={{ width: `${porcentajeAntojos}%` }} />
+              </div>
+              {tope > 0 && totals.antojosQuincena > tope && (
+                <p className="mt-2 text-xs text-rose-400">Te pasaste del tope de antojos. Mejor pausa las compras pequeñas.</p>
+              )}
+              {tope > 0 && totals.antojosQuincena <= tope && totals.antojosQuincena > tope * 0.6 && (
+                <p className="mt-2 text-xs text-amber-300">Ojo: ya usaste más de la mitad del tope.</p>
+              )}
+              {tope === 0 && (
+                <p className="mt-2 text-xs text-slate-400">Configura un tope en Ajustes para controlar tus antojos.</p>
+              )}
+            </section>
+
+            {/* Tarjetas resumen */}
+            <section className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+                <p className="text-xs text-slate-400">Saldo Ahorrado</p>
+                <p className="mt-1 text-2xl font-bold text-emerald-400">{formatSoles(totals.saldoAhorrado)}</p>
+                <p className="mt-1 text-[11px] text-slate-500">En tus metas</p>
+              </div>
+              <div className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+                <p className="text-xs text-slate-400">Pendiente de Deuda</p>
+                <p className="mt-1 text-2xl font-bold text-rose-400">{formatSoles(totals.deudaPendiente)}</p>
+                <p className="mt-1 text-[11px] text-slate-500">De {formatSoles(state.config.deudaTotal)}</p>
+              </div>
+            </section>
+
+            {/* Formularios rápidos */}
+            <section className="grid gap-4 md:grid-cols-2">
+              {/* Ingreso */}
+              <div className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+                <h2 className="mb-3 text-lg font-semibold text-white">+ Registrar Ingreso</h2>
+                <div className="space-y-3">
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Monto (S/)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={ingresoMonto}
+                      onChange={(e) => { setIngresoMonto(e.target.value); if (!ingresoTouched) setIngresoTouched(true); }}
+                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      placeholder="Ej. 150"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Concepto</span>
+                    <input
+                      type="text"
+                      value={ingresoConcepto}
+                      onChange={(e) => setIngresoConcepto(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      placeholder="Ej. Quincena Cinestar"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">
+                      Separar para ahorro (sugerido {state.config.porcentajeAhorroDefault}%: {formatSoles(ahorroSugerido)})
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={ingresoAhorro}
+                      onChange={(e) => setIngresoAhorro(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      placeholder={ahorroSugerido.toFixed(2)}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Meta de ahorro</span>
+                    <select
+                      value={ingresoMeta}
+                      onChange={(e) => setIngresoMeta(e.target.value as MetaId)}
+                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                    >
+                      {state.metas.map((m) => (
+                        <option key={m.id} value={m.id}>{m.nombre}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="rounded-xl bg-slate-950/60 p-2 text-xs text-slate-400 ring-1 ring-slate-800">
+                    Se guardará: <span className="text-emerald-400">{formatSoles(Math.max(0, (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> a ahorro y{' '}
+                    <span className="text-white">{formatSoles(Math.max(0, (Number.isFinite(ingresoMontoNum) ? ingresoMontoNum : 0) - (Number.isFinite(ahorroEfectivo) ? ahorroEfectivo : 0)))}</span> libre.
+                  </div>
+                  <button
+                    onClick={addIngreso}
+                    className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-500 active:scale-[0.99]"
+                  >
+                    Guardar ingreso
+                  </button>
+                </div>
+              </div>
+
+              {/* Gasto */}
+              <div className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+                <h2 className="mb-3 text-lg font-semibold text-white">- Registrar Gasto</h2>
+                <div className="space-y-3">
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Monto (S/)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={gastoMonto}
+                      onChange={(e) => setGastoMonto(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      placeholder="Ej. 12.50"
+                    />
+                  </label>
+                  <div>
+                    <span className="mb-2 block text-xs text-slate-400">Categoría (toca una)</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {CATEGORIAS.map((cat) => (
+                        <button
+                          key={cat}
+                          onClick={() => setGastoCategoria(cat)}
+                          className={`rounded-xl px-3 py-2 text-sm font-medium ring-1 transition ${
+                            gastoCategoria === cat
+                              ? 'bg-indigo-600 text-white ring-indigo-500'
+                              : 'bg-slate-950 text-slate-300 ring-slate-700 hover:bg-slate-800'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-400">Nota (opcional)</span>
+                    <input
+                      type="text"
+                      value={gastoNota}
+                      onChange={(e) => setGastoNota(e.target.value)}
+                      className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                      placeholder="Ej. gaseosa"
+                    />
+                  </label>
+                  {gastoCategoria === 'Pago de Deuda' && (
+                    <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/30">
+                      Este gasto se descontará automáticamente de tu deuda pendiente.
+                    </p>
+                  )}
+                  <button
+                    onClick={addGasto}
+                    className="w-full rounded-xl bg-rose-600 px-4 py-2.5 font-semibold text-white hover:bg-rose-500 active:scale-[0.99]"
+                  >
+                    Guardar gasto
+                  </button>
+                </div>
+              </div>
+            </section>
+          </main>
+        )}
+
+        {tab === 'metas' && (
+          <main className="space-y-4">
+            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <h2 className="mb-1 text-lg font-semibold text-white">Metas de ahorro</h2>
+              <p className="mb-4 text-sm text-slate-400">El ahorro se suma cuando registras un ingreso y eliges una meta.</p>
+              <div className="space-y-4">
+                {state.metas.map((meta) => {
+                  const progreso = meta.objetivo > 0 ? clamp((meta.ahorrado / meta.objetivo) * 100, 0, 100) : 0;
+                  return (
+                    <div key={meta.id} className="rounded-xl bg-slate-950/60 p-4 ring-1 ring-slate-800">
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <div>
+                          <p className="font-medium text-white">{meta.nombre}</p>
+                          <p className="text-xs text-slate-400">{formatSoles(meta.ahorrado)} de {formatSoles(meta.objetivo)}</p>
+                        </div>
+                        <span className="text-sm font-semibold text-emerald-400">{Math.round(progreso)}%</span>
+                      </div>
+                      <div className="h-3 w-full overflow-hidden rounded-full bg-slate-800">
+                        <div className="h-full bg-emerald-500 transition-all" style={{ width: `${progreso}%` }} />
+                      </div>
+                      <label className="mt-3 block">
+                        <span className="mb-1 block text-xs text-slate-400">Objetivo (S/)</span>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={meta.objetivo}
+                          onChange={(e) => updateMetaObjetivo(meta.id, Number(e.target.value))}
+                          className="w-full rounded-xl bg-slate-900 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <h2 className="mb-1 text-lg font-semibold text-white">Deuda</h2>
+              <p className="text-sm text-slate-400 mb-3">Registra pagos como gasto en la categoría "Pago de Deuda".</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800">
+                  <p className="text-xs text-slate-400">Deuda total</p>
+                  <p className="text-xl font-bold text-white">{formatSoles(state.config.deudaTotal)}</p>
+                </div>
+                <div className="rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800">
+                  <p className="text-xs text-slate-400">Pendiente</p>
+                  <p className="text-xl font-bold text-rose-400">{formatSoles(totals.deudaPendiente)}</p>
+                </div>
+              </div>
+              <div className="mt-3">
+                <div className="mb-1 flex justify-between text-xs text-slate-400">
+                  <span>Pagado: {formatSoles(totals.deudaPagada)}</span>
+                  <span>{state.config.deudaTotal > 0 ? Math.round((totals.deudaPagada / state.config.deudaTotal) * 100) : 0}%</span>
+                </div>
+                <div className="h-3 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-full bg-indigo-500" style={{ width: `${state.config.deudaTotal > 0 ? clamp((totals.deudaPagada / state.config.deudaTotal) * 100, 0, 100) : 0}%` }} />
+                </div>
+              </div>
+            </section>
+          </main>
+        )}
+
+        {tab === 'historial' && (
+          <main className="space-y-4">
+            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-white">Historial</h2>
+                <span className="text-xs text-slate-400">{state.movimientos.length} movimientos</span>
+              </div>
+
+              {state.movimientos.length === 0 ? (
+                <div className="rounded-xl bg-slate-950/60 p-6 text-center ring-1 ring-slate-800">
+                  <p className="text-slate-300">Aún no hay movimientos.</p>
+                  <p className="mt-1 text-sm text-slate-500">Registra un ingreso o un gasto para empezar.</p>
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {state.movimientos.map((m) => (
+                    <li key={m.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/60 p-3 ring-1 ring-slate-800">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${m.tipo === 'ingreso' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+                            {m.tipo === 'ingreso' ? '+' : '-'}
+                          </span>
+                          <p className="truncate text-sm font-medium text-white">
+                            {m.tipo === 'ingreso' ? m.concepto : (m.categoria ?? 'Gasto')}
+                          </p>
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {formatDate(m.fecha)}
+                          {m.tipo === 'ingreso' && m.montoAhorrado ? ` - Ahorro: ${formatSoles(m.montoAhorrado)}` : ''}
+                          {m.tipo === 'gasto' && m.nota ? ` - ${m.nota}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className={`text-sm font-semibold ${m.tipo === 'ingreso' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {m.tipo === 'ingreso' ? '+' : '-'}{formatSoles(m.monto)}
+                        </span>
+                        <button
+                          onClick={() => deleteMovimiento(m.id)}
+                          className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-rose-300"
+                          aria-label="Eliminar movimiento"
+                          title="Eliminar"
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </main>
+        )}
+
+        {tab === 'ajustes' && (
+          <main className="space-y-4">
+            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <h2 className="mb-1 text-lg font-semibold text-white">Ajustes</h2>
+              <p className="mb-4 text-sm text-slate-400">Configura tus valores reales. Se guardan automáticamente.</p>
+
+              <div className="space-y-3">
+                <label className="block">
+                  <span className="mb-1 block text-xs text-slate-400">Saldo inicial actual (S/)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={ajusteSaldoInicial}
+                    onChange={(e) => setAjusteSaldoInicial(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                    placeholder={String(state.config.saldoInicial)}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-slate-400">Tope de antojos por quincena (S/)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={ajusteTopeAntojos}
+                    onChange={(e) => setAjusteTopeAntojos(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                    placeholder={String(state.config.topeAntojos)}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-slate-400">Deuda total pendiente (S/)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={ajusteDeudaTotal}
+                    onChange={(e) => setAjusteDeudaTotal(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 px-3 py-2 text-white ring-1 ring-slate-700 outline-none focus:ring-indigo-500"
+                    placeholder={String(state.config.deudaTotal)}
+                  />
+                </label>
+                <button
+                  onClick={applyAjustes}
+                  className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 font-semibold text-white hover:bg-indigo-500"
+                >
+                  Guardar ajustes
+                </button>
+              </div>
+            </section>
+
+            <section className="rounded-2xl bg-slate-900 p-4 ring-1 ring-slate-800">
+              <h3 className="mb-2 font-semibold text-white">Datos</h3>
+              <p className="mb-3 text-sm text-slate-400">Puedes exportar un respaldo o borrar todo para empezar de cero.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={handleExport} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">
+                  Exportar JSON
+                </button>
+                <button onClick={handleReset} className="rounded-xl bg-rose-600/20 px-4 py-2 text-sm font-medium text-rose-300 ring-1 ring-rose-500/30 hover:bg-rose-600/30">
+                  Resetear todo
+                </button>
+              </div>
+            </section>
+
+            <section className="rounded-2xl bg-slate-900/50 p-4 text-xs text-slate-400 ring-1 ring-slate-800">
+              <p className="font-medium text-slate-300 mb-1">Cómo funciona (rápido)</p>
+              <ul className="list-disc space-y-1 pl-4">
+                <li>El saldo libre = saldo inicial + ingresos - ahorro separado - gastos.</li>
+                <li>El ahorro se suma a la meta que elijas al registrar un ingreso.</li>
+                <li>Los gastos "Pago de Deuda" reducen la deuda pendiente automáticamente.</li>
+                <li>Todo se guarda en tu dispositivo (localStorage), sin internet.</li>
+              </ul>
+            </section>
+          </main>
+        )}
+      </div>
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2">
+          <div className={`rounded-xl px-4 py-3 text-sm font-medium shadow-lg ring-1 ${
+            toast.type === 'success' ? 'bg-emerald-600 text-white ring-emerald-400/30' :
+            toast.type === 'error' ? 'bg-rose-600 text-white ring-rose-400/30' :
+            'bg-slate-800 text-white ring-slate-600'
+          }`}>
+            {toast.message}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
